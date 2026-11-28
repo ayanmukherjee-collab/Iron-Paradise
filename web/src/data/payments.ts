@@ -1,6 +1,6 @@
 // Browser versions of src/payments/queries.ts: same names, same shapes.
 import { todayAtGym, type IsoDate } from "@/lib/dates";
-import { dueDate, feeOn } from "@/members/billing";
+import { activeFreeze, dueDate, feeOn } from "@/members/billing";
 import {
   buildLedger,
   payablePeriods,
@@ -106,12 +106,13 @@ export async function getPaymentSheet(months: MonthKey[]): Promise<SheetRow[]> {
         fullName: member.fullName,
         phone: member.phone,
         isActive: member.isActive,
+        frozen: current
+          ? activeFreeze(facts.get(current.id)!.freezes, today) !== null
+          : false,
         feePaise: currentFees ? feeOn(currentFees, today) : null,
         standing: member.isActive ? (currentLedger?.standing ?? null) : null,
-        owedPaise: withLedgers.reduce(
-          (sum, entry) => sum + entry.ledger.owedPaise,
-          0,
-        ),
+        // Months left unpaid on an ended membership are dropped.
+        owedPaise: member.isActive ? (currentLedger?.owedPaise ?? 0) : 0,
         lastPayment: paid
           ? { amountPaise: paid.amount_paise, paidOn: paid.paid_on }
           : null,

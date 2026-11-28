@@ -19,18 +19,24 @@ export function PaymentsPage() {
   );
 }
 
-function PaymentsView({ rows }: { rows: SheetRow[] }) {
+function PaymentsView({ rows: allRows }: { rows: SheetRow[] }) {
   const today = todayAtGym();
   const thisMonth = today.slice(0, 7);
-  // Removed members drop out of dues; what they still owe stays on their row.
-  const current = rows.filter((row) => row.isActive);
+  // ₹0 members are left out of payments altogether.
+  const rows = allRows.filter((row) => row.feePaise !== 0);
+  // Dues count only for members being billed now: not removed or frozen
+  // ones (owner's decision of 2026-11-28).
+  const billed = rows.filter((row) => row.isActive && !row.frozen);
   const figures: MoneyFigures = {
-    outstandingPaise: current.reduce((sum, row) => sum + row.owedPaise, 0),
-    owing: current.filter((row) => row.owedPaise > 0).length,
-    paying: current.filter((row) => row.standing && row.standing !== "free")
+    outstandingPaise: billed.reduce((sum, row) => sum + row.owedPaise, 0),
+    owing: billed.filter((row) => row.owedPaise > 0).length,
+    paying: billed.filter((row) => row.standing && row.standing !== "free")
       .length,
-    overdue: current.filter((row) => row.standing === "overdue").length,
-    collectedPaise: rows.reduce((sum, row) => sum + row.paidThisMonthPaise, 0),
+    overdue: billed.filter((row) => row.standing === "overdue").length,
+    collectedPaise: allRows.reduce(
+      (sum, row) => sum + row.paidThisMonthPaise,
+      0,
+    ),
   };
 
   return (

@@ -12,6 +12,7 @@ import {
 import { withUserContext, type UserTransaction } from "@/db/user-context";
 import { formatDate, todayAtGym, type IsoDate } from "@/lib/dates";
 import {
+  activeFreeze,
   dueDate,
   feeOn,
   rescheduled,
@@ -206,9 +207,16 @@ export interface SheetRow {
   fullName: string;
   phone: string;
   isActive: boolean;
+  /** A freeze holds their current membership today. */
+  frozen: boolean;
   /** Agreed fee today, null without a current membership. */
   feePaise: number | null;
   standing: Standing | null;
+  /**
+   * Owed on the current membership of an active member only: months left
+   * unpaid on a membership that ended, or by a removed member, are dropped
+   * (owner's decision of 2026-11-28).
+   */
   owedPaise: number;
   /** Their most recent payment that still counts. */
   lastPayment: { amountPaise: number; paidOn: IsoDate } | null;
@@ -310,12 +318,12 @@ export async function getPaymentSheet(
           fullName: member.fullName,
           phone: member.phone,
           isActive: member.isActive,
+          frozen: current
+            ? activeFreeze(facts.get(current.id)!.freezes, today) !== null
+            : false,
           feePaise: currentFees ? feeOn(currentFees, today) : null,
           standing: member.isActive ? (currentLedger?.standing ?? null) : null,
-          owedPaise: withLedgers.reduce(
-            (sum, entry) => sum + entry.ledger.owedPaise,
-            0,
-          ),
+          owedPaise: member.isActive ? (currentLedger?.owedPaise ?? 0) : 0,
           lastPayment: paid
             ? { amountPaise: paid.amountPaise, paidOn: paid.paidOn }
             : null,

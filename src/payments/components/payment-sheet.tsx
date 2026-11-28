@@ -71,7 +71,7 @@ const standingFilters: { key: StandingFilter; label: string }[] = [
   { key: "overdue", label: standingLabels.overdue },
   { key: "due", label: standingLabels.due },
   { key: "paid", label: standingLabels.paid },
-  { key: "free", label: standingLabels.free },
+  // ₹0 members aren't listed (web/src/pages/payments.tsx), so no "Free".
   { key: "inactive", label: "Inactive" },
 ];
 

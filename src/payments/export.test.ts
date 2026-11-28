@@ -9,6 +9,7 @@ const row: SheetRow = {
   fullName: 'Asha, "Ash" Rao',
   phone: "9876543210",
   isActive: true,
+  frozen: false,
   feePaise: 60000,
   standing: "overdue",
   owedPaise: 60000,

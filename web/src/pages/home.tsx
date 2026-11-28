@@ -104,6 +104,9 @@ function StaffHome({ viewer }: { viewer: Viewer }) {
           ).length;
           const quiet = count((member) => member.goneQuiet);
           const frozen = count((member) => member.status === "frozen");
+          // Dues count only for members being billed now: not inactive,
+          // frozen or free ones (owner's decision of 2026-11-28).
+          const billed = members.filter((member) => member.status === "active");
 
           return (
             <div className="mt-2 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -128,18 +131,19 @@ function StaffHome({ viewer }: { viewer: Viewer }) {
                 <MoneyCards
                   monthLabel={shortMonth(thisMonth)}
                   figures={{
-                    outstandingPaise: members
-                      .filter((member) => member.status !== "inactive")
-                      .reduce((sum, member) => sum + member.owedPaise, 0),
-                    owing: count(
-                      (member) =>
-                        member.status !== "inactive" && member.owedPaise > 0,
+                    outstandingPaise: billed.reduce(
+                      (sum, member) => sum + member.owedPaise,
+                      0,
                     ),
-                    paying: count(
+                    owing: billed.filter((member) => member.owedPaise > 0)
+                      .length,
+                    paying: billed.filter(
                       (member) =>
                         member.standing !== null && member.standing !== "free",
-                    ),
-                    overdue: count((member) => member.standing === "overdue"),
+                    ).length,
+                    overdue: billed.filter(
+                      (member) => member.standing === "overdue",
+                    ).length,
                     collectedPaise,
                   }}
                 />
