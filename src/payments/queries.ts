@@ -467,6 +467,17 @@ export interface PaymentFormData {
    * set where their old payments left them, so they pay on from there.)
    */
   firstPayment: boolean;
+  /**
+   * A freeze holds them today. Saving ends it (yesterday becomes its last
+   * day), and `periods` are already worked out as if it had.
+   */
+  frozenSince?: IsoDate | null;
+  /**
+   * Removed, with no current membership: saving makes them a member again
+   * with this as the first payment (rejoin_and_pay). Their last list and
+   * cardio start the price choice.
+   */
+  rejoin?: { priceListId: string | null; cardio: boolean } | null;
 }
 
 /** What the record-payment form offers for a member's current membership. */

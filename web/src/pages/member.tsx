@@ -94,6 +94,8 @@ function MemberView({
   const inToday = detail.visits.some((visit) => visit.gymDate === today);
   const ledger = payments?.ledger ?? null;
   const owes = (ledger?.owedPaise ?? 0) > 0;
+  // A removed member can pay too: that payment makes them a member again.
+  const canPay = canRecord && (ledger !== null || !membership);
   const [actionsOpen, setActionsOpen] = useState(false);
 
   const actionTabs: Tab[] = [
@@ -254,9 +256,9 @@ function MemberView({
           </p>
         )}
 
-        {((canRecord && ledger) || showMarkIn) && (
+        {(canPay || showMarkIn) && (
           <div className="mt-4 flex gap-2">
-            {canRecord && ledger && (
+            {canPay && (
               <Link
                 href={`/app/members/${member.id}/pay`}
                 className="btn-dark flex-1 px-4 whitespace-nowrap sm:flex-none"

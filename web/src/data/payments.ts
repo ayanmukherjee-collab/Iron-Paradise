@@ -1,5 +1,5 @@
 // Browser versions of src/payments/queries.ts: same names, same shapes.
-import { todayAtGym, type IsoDate } from "@/lib/dates";
+import { addDays, todayAtGym, type IsoDate } from "@/lib/dates";
 import { activeFreeze, dueDate, feeOn } from "@/members/billing";
 import {
   buildLedger,
@@ -226,15 +226,35 @@ export async function getPaymentForm(
       .maybeSingle()
       .then(dataOf),
   ]);
-  if (!member || !current) return null;
+  if (!member) return null;
+  if (!current) return rejoinForm(member as PaymentFormData["member"], today);
   const row = current as MembershipRow;
 
   const [facts, counted] = await Promise.all([
     loadFacts([row], true),
     countedPayments([row]),
   ]);
-  const membership = withFees(facts.get(row.id)!);
-  if (!membership) return null;
+  const saved = withFees(facts.get(row.id)!);
+  if (!saved) return null;
+  // A frozen member's payment ends the freeze (record_payment's end_freeze):
+  // work the months out as if it already had, yesterday its last day.
+  const freeze = activeFreeze(saved.freezes, today);
+  const membership = freeze
+    ? {
+        ...saved,
+        freezes: saved.freezes.map((entry) =>
+          entry === freeze
+            ? {
+                ...entry,
+                endsOn:
+                  addDays(today, -1) < entry.startsOn
+                    ? entry.startsOn
+                    : addDays(today, -1),
+              }
+            : entry,
+        ),
+      }
+    : saved;
   const paid = counted.get(row.id);
   const ledger = buildLedger(membership, paid ?? [], today);
 
@@ -246,6 +266,41 @@ export async function getPaymentForm(
     // Two years ahead, so the longest plan (24 months) can be paid in one go.
     periods: payablePeriods(membership, paid ?? [], today, 24),
     firstPayment: !paid?.length && membership.dueChanges.length === 0,
+    frozenSince: freeze?.startsOn ?? null,
+    rejoin: null,
+  };
+}
+
+/**
+ * A removed member's form: their payment makes them a member again and is
+ * the first payment of the new membership, from the day staff pick.
+ */
+async function rejoinForm(
+  member: PaymentFormData["member"],
+  today: IsoDate,
+): Promise<PaymentFormData> {
+  const last = dataOf(
+    await table("memberships")
+      .select("priceListId:price_list_id, cardio")
+      .eq("member_id", member.id)
+      .order("ended_on", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ) as { priceListId: string | null; cardio: boolean } | null;
+  return {
+    member,
+    membershipId: "",
+    feePaise: 0,
+    owedPaise: 0,
+    periods: [
+      { index: 0, dueOn: today, feePaise: 0, paidPaise: 0, status: "upcoming" },
+    ],
+    firstPayment: true,
+    frozenSince: null,
+    rejoin: {
+      priceListId: last?.priceListId ?? null,
+      cardio: last?.cardio ?? false,
+    },
   };
 }
 
