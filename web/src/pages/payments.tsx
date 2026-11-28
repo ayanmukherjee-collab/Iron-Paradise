@@ -7,19 +7,37 @@ import {
   type MoneyFigures,
 } from "@/payments/components/money-cards";
 import { PaymentSheet } from "@/payments/components/payment-sheet";
+import { useViewer, viewerCan } from "../auth/viewer";
 import { getPaymentSheet, type SheetRow } from "../data/payments";
+import { listPendingClaims, type PendingClaim } from "../data/self-pay";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
+import { ClaimsQueue } from "./claims-queue";
 
 export function PaymentsPage() {
   useTitle("Payments");
+  const canConfirm = viewerCan(useViewer(), "payments.record");
   // No month columns: this list never shows them (only the export does).
-  const state = useLoad(() => getPaymentSheet([]), [], "payments");
-  return (
-    <Loaded state={state}>{(rows) => <PaymentsView rows={rows} />}</Loaded>
+  const state = useLoad(
+    async () => {
+      const [rows, claims] = await Promise.all([
+        getPaymentSheet([]),
+        canConfirm ? listPendingClaims() : Promise.resolve([]),
+      ]);
+      return { rows, claims };
+    },
+    [canConfirm],
+    "payments",
   );
+  return <Loaded state={state}>{(data) => <PaymentsView {...data} />}</Loaded>;
 }
 
-function PaymentsView({ rows: allRows }: { rows: SheetRow[] }) {
+function PaymentsView({
+  rows: allRows,
+  claims,
+}: {
+  rows: SheetRow[];
+  claims: PendingClaim[];
+}) {
   const today = todayAtGym();
   const thisMonth = today.slice(0, 7);
   // ₹0 members are left out of payments altogether.
@@ -45,6 +63,8 @@ function PaymentsView({ rows: allRows }: { rows: SheetRow[] }) {
         <h1 className="page-title">Payments</h1>
         <ExportMenu />
       </header>
+
+      <ClaimsQueue claims={claims} />
 
       <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 [&>*:first-child]:col-span-2 lg:[&>*:first-child]:col-span-1">
         <MoneyCards

@@ -255,6 +255,6 @@ describe("pay_settings", () => {
       memberUser,
       sql`select public.pay_settings() as settings`,
     );
-    expect(settings.settings).toEqual({ cardioPaise: 20000 });
+    expect(settings.settings).toMatchObject({ cardioPaise: 20000 });
   });
 });

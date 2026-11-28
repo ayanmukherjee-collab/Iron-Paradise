@@ -201,6 +201,10 @@ export const gymSettings = pgTable("gym_settings", {
   crowdGoneMinutes: smallint("crowd_gone_minutes").notNull().default(120),
   /** The cardio add-on, a month, for any plan. */
   cardioPaise: integer("cardio_paise").notNull().default(20000),
+  // The gym's business UPI ID and the name UPI apps show, for members
+  // paying in the app (see the upi_self_pay migration).
+  upiId: text("upi_id"),
+  upiName: text("upi_name"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

@@ -46,7 +46,11 @@ import {
 } from "../data/prices";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
 import { env } from "../lib/env";
-import { PriceListsSection, type PriceListsData } from "./settings-prices";
+import {
+  PriceListsSection,
+  UpiSection,
+  type PriceListsData,
+} from "./settings-prices";
 import { AddRow, Row } from "./settings-rows";
 
 type SettingsData = {
@@ -58,13 +62,20 @@ type SettingsData = {
 };
 
 async function loadPriceLists(): Promise<PriceListsData> {
-  const [lists, counts, unlisted, { cardioPaise }] = await Promise.all([
+  const [lists, counts, unlisted, pay] = await Promise.all([
     listPriceLists(),
     priceListCounts(),
     unlistedMembersByFee(),
     getPaySettings(),
   ]);
-  return { lists, counts, unlisted, cardioPaise };
+  return {
+    lists,
+    counts,
+    unlisted,
+    cardioPaise: pay.cardioPaise,
+    upiId: pay.upiId,
+    upiName: pay.upiName,
+  };
 }
 
 /**
@@ -179,7 +190,12 @@ function SettingsView({
             </ul>
           </section>
 
-          {prices && <PriceListsSection data={prices} plans={plans} />}
+          {prices && (
+            <>
+              <UpiSection upiId={prices.upiId} upiName={prices.upiName} />
+              <PriceListsSection data={prices} plans={plans} />
+            </>
+          )}
 
           <section>
             <h2 className="px-1 section-title">Opening hours</h2>

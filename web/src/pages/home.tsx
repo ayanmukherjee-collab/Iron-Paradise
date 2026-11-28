@@ -41,8 +41,11 @@ import {
   type MemberSummary,
 } from "../data/members";
 import { getCollected, getMemberPayments } from "../data/payments";
+import { getMemberPricing, getPaySettings } from "../data/prices";
+import { getOwnClaim, listPendingClaims } from "../data/self-pay";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
 import { env } from "../lib/env";
+import { SelfPayCard } from "./self-pay";
 
 export function HomePage() {
   const viewer = useViewer();
@@ -58,23 +61,38 @@ function StaffHome({ viewer }: { viewer: Viewer }) {
   const canManage = viewerCan(viewer, "guests.link");
   const seesFees = viewerCan(viewer, "payments.viewSheet");
   const canPublish = viewerCan(viewer, "bulletin.publish");
+  const canConfirm = viewerCan(viewer, "payments.record");
   const today = todayAtGym();
   const thisMonth = today.slice(0, 7);
 
   const state = useLoad(
     async () => {
-      const [members, guests, visits, batches, collectedPaise, controls] =
-        await Promise.all([
-          listMembers(viewer),
-          canManage ? listWaitingGuests() : Promise.resolve([]),
-          listVisitsOn(today),
-          getBatches(),
-          seesFees
-            ? getCollected(`${thisMonth}-01`, today)
-            : Promise.resolve(0),
-          canPublish ? getTodayControls() : Promise.resolve(null),
-        ]);
-      return { members, guests, visits, batches, collectedPaise, controls };
+      const [
+        members,
+        guests,
+        visits,
+        batches,
+        collectedPaise,
+        controls,
+        claims,
+      ] = await Promise.all([
+        listMembers(viewer),
+        canManage ? listWaitingGuests() : Promise.resolve([]),
+        listVisitsOn(today),
+        getBatches(),
+        seesFees ? getCollected(`${thisMonth}-01`, today) : Promise.resolve(0),
+        canPublish ? getTodayControls() : Promise.resolve(null),
+        canConfirm ? listPendingClaims() : Promise.resolve([]),
+      ]);
+      return {
+        members,
+        guests,
+        visits,
+        batches,
+        collectedPaise,
+        controls,
+        claims,
+      };
     },
     [viewer.userId, viewer.role],
     "staff-home",
@@ -92,7 +110,15 @@ function StaffHome({ viewer }: { viewer: Viewer }) {
         </h1>
       </header>
       <Loaded state={state}>
-        {({ members, guests, visits, batches, collectedPaise, controls }) => {
+        {({
+          members,
+          guests,
+          visits,
+          batches,
+          collectedPaise,
+          controls,
+          claims,
+        }) => {
           const count = (keep: (member: MemberSummary) => boolean) =>
             members.filter(keep).length;
           const current = count((member) => member.status !== "inactive");
@@ -146,6 +172,15 @@ function StaffHome({ viewer }: { viewer: Viewer }) {
                     ).length,
                     collectedPaise,
                   }}
+                />
+              )}
+              {claims.length > 0 && (
+                <StatCard
+                  href="/app/payments"
+                  icon="rupee"
+                  label="To confirm"
+                  figure={claims.length}
+                  lit
                 />
               )}
               {canManage && (
@@ -314,11 +349,15 @@ function MemberHome({ viewer }: { viewer: Viewer }) {
     async () => {
       const membership = await getOwnMembership(viewer);
       if (!membership) return null;
-      const [payments, attendance] = await Promise.all([
-        getMemberPayments(membership.memberId),
-        getOwnAttendance(membership.memberId),
-      ]);
-      return { membership, payments, attendance };
+      const [payments, attendance, pricing, paySettings, claim] =
+        await Promise.all([
+          getMemberPayments(membership.memberId),
+          getOwnAttendance(membership.memberId),
+          getMemberPricing(membership.memberId),
+          getPaySettings(),
+          getOwnClaim(membership.memberId),
+        ]);
+      return { membership, payments, attendance, pricing, paySettings, claim };
     },
     [viewer.userId],
     "member-home",
@@ -343,7 +382,14 @@ function MemberHome({ viewer }: { viewer: Viewer }) {
             </section>
           );
         }
-        const { membership, payments, attendance } = loaded;
+        const {
+          membership,
+          payments,
+          attendance,
+          pricing,
+          paySettings,
+          claim,
+        } = loaded;
         const owedPaise = payments.ledger?.owedPaise ?? 0;
         const firstName = membership.fullName.trim().split(/\s+/)[0];
         const lastPayment = payments.history.find((entry) => !entry.void);
@@ -385,21 +431,21 @@ function MemberHome({ viewer }: { viewer: Viewer }) {
               <div className="space-y-4">
                 <CrowdCard />
                 <MemberBulletin />
-                {owedPaise > 0 && (
-                  <p className="flex items-center gap-3 card-dark p-4 sm:px-6">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-white/10">
-                      <NavIconSvg icon="rupee" className="size-5" />
-                    </span>
-                    <span>
-                      <span className="block text-lg font-semibold tabular-nums">
-                        {formatPaise(owedPaise)} due
-                      </span>
-                      <span className="block text-sm text-white/65">
-                        Pay at the front desk
-                      </span>
-                    </span>
-                  </p>
-                )}
+                <SelfPayCard
+                  status={membership.status}
+                  ledger={payments.ledger}
+                  memberCode={membership.memberCode}
+                  prices={pricing?.prices ?? []}
+                  upi={
+                    paySettings.upiId
+                      ? {
+                          id: paySettings.upiId,
+                          name: paySettings.upiName ?? "",
+                        }
+                      : null
+                  }
+                  claim={claim}
+                />
                 <Disclosure
                   title="Payments"
                   summary={

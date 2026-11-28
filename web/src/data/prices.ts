@@ -131,9 +131,21 @@ export async function getPriceListChoices(): Promise<{
   };
 }
 
-export async function getPaySettings(): Promise<{ cardioPaise: number }> {
-  const settings = await rpc<{ cardioPaise: number } | null>("pay_settings");
-  return { cardioPaise: settings?.cardioPaise ?? 0 };
+export interface PaySettings {
+  cardioPaise: number;
+  /** The gym's business UPI ID; null until the owner sets it. */
+  upiId: string | null;
+  upiName: string | null;
+}
+
+/** Readable by any signed-in member (pay_settings is security definer). */
+export async function getPaySettings(): Promise<PaySettings> {
+  const settings = await rpc<Partial<PaySettings> | null>("pay_settings");
+  return {
+    cardioPaise: settings?.cardioPaise ?? 0,
+    upiId: settings?.upiId ?? null,
+    upiName: settings?.upiName ?? null,
+  };
 }
 
 export interface MemberPricing {

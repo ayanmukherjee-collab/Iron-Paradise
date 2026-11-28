@@ -70,6 +70,7 @@ describe("the Drizzle schema matches the migrations", () => {
       "bulletin",
       "check_in",
       "collected",
+      "confirm_payment_claim",
       "convert_guest",
       "correct_payment",
       "counted_payment_totals",
@@ -100,6 +101,7 @@ describe("the Drizzle schema matches the migrations", () => {
       "record_payment",
       "redeem_claim_token",
       "regenerate_printed_checkin_code",
+      "reject_payment_claim",
       "rejoin_and_pay",
       "revoke_desk_display",
       "save_price_list",
@@ -108,6 +110,7 @@ describe("the Drizzle schema matches the migrations", () => {
       "set_user_active",
       "set_user_role",
       "start_membership",
+      "submit_payment_claim",
       "valid_due_changes",
     ]);
   });

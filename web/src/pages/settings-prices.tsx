@@ -4,11 +4,13 @@ import { ActionForm } from "@/components/ui/action-form";
 import { Checkbox, Field, inputClass } from "@/components/ui/field";
 import { formatPaise, paiseToInput } from "@/lib/money";
 import { monthsText } from "@/payments/pay-options";
+import { upiLink } from "@/payments/upi";
 import {
   assignPriceList,
   saveCardioPrice,
   savePriceList,
 } from "../actions/prices";
+import { saveUpiSettings } from "../actions/self-pay";
 import type { Plan } from "../data/members";
 import type { PriceList } from "../data/prices";
 import { AddRow, Row } from "./settings-rows";
@@ -20,6 +22,86 @@ export interface PriceListsData {
   /** Active members on no list, by monthly fee. */
   unlisted: Map<number, string[]>;
   cardioPaise: number;
+  upiId: string | null;
+  upiName: string | null;
+}
+
+/**
+ * The gym's business UPI ID, which members pay to from the app. Blank turns
+ * paying in the app off: members then see the desk.
+ */
+export function UpiSection({
+  upiId,
+  upiName,
+}: {
+  upiId: string | null;
+  upiName: string | null;
+}) {
+  return (
+    <section>
+      <h2 className="px-1 section-title">Paying in the app</h2>
+      <p className="mt-1 px-1 text-sm text-muted">
+        Members pay to this UPI ID with any UPI app, then tap &ldquo;I&apos;ve
+        paid&rdquo;. You confirm each payment on the Payments page once it shows
+        up in your UPI app.
+      </p>
+      <ul className="mt-3 list-card">
+        <li className="list-row">
+          <Row
+            title="UPI ID"
+            detail={upiId ? `${upiId}${upiName ? ` · ${upiName}` : ""}` : "Off"}
+          >
+            <ActionForm
+              action={saveUpiSettings}
+              submitLabel="Save"
+              className="max-w-lg space-y-4"
+            >
+              <Field
+                label="Business UPI ID"
+                hint="From PhonePe, Google Pay or Paytm for Business: UPI apps may block links to a personal UPI ID. Leave blank to turn this off."
+              >
+                <input
+                  name="upiId"
+                  defaultValue={upiId ?? ""}
+                  placeholder="ironparadise@ybl"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Name shown in UPI apps">
+                <input
+                  name="upiName"
+                  maxLength={60}
+                  defaultValue={upiName ?? ""}
+                  placeholder="Iron Paradise"
+                  className={inputClass}
+                />
+              </Field>
+            </ActionForm>
+            {upiId && (
+              <p className="mt-4 text-sm">
+                <a
+                  href={upiLink({
+                    upiId,
+                    name: upiName ?? "",
+                    amountPaise: 100,
+                    note: "Test from the gym app",
+                  })}
+                  className="font-medium underline decoration-line underline-offset-4 hover:decoration-ink"
+                >
+                  Try ₹1
+                </a>{" "}
+                <span className="text-muted">
+                  on your phone: it should open your UPI app with ₹1 to this ID.
+                </span>
+              </p>
+            )}
+          </Row>
+        </li>
+      </ul>
+    </section>
+  );
 }
 
 export function PriceListsSection({
