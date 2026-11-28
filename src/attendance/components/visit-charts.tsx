@@ -68,12 +68,16 @@ function Figure({
 }) {
   return (
     <div
-      className={`rounded-tile p-3 ${dark ? "bg-ink text-white" : "bg-canvas"}`}
+      // A label that wraps on a narrow phone must not push its number below
+      // the others: the number sits at the bottom of every tile.
+      className={`flex min-w-0 flex-col rounded-tile p-3 ${dark ? "bg-ink text-white" : "bg-canvas"}`}
     >
-      <dt className={`text-xs ${dark ? "text-white/60" : "text-muted"}`}>
+      <dt
+        className={`text-xs leading-tight ${dark ? "text-white/60" : "text-muted"}`}
+      >
         {label}
       </dt>
-      <dd className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
+      <dd className="mt-auto pt-1 text-2xl font-semibold tracking-tight tabular-nums">
         {value}
       </dd>
     </div>

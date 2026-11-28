@@ -100,6 +100,7 @@ describe("the Drizzle schema matches the migrations", () => {
       "regenerate_printed_checkin_code",
       "revoke_desk_display",
       "save_push_subscription",
+      "set_member_account",
       "set_user_active",
       "set_user_role",
       "start_membership",

@@ -37,11 +37,16 @@ import {
   endFreeze,
   freezeMembership,
   reactivateMember,
+  setMemberAccount,
   updateMember,
 } from "../actions/members";
 import { changeMemberRole } from "../actions/team";
 import { useViewer, viewerCan, type Viewer } from "../auth/viewer";
-import { getMemberDetail, type MemberDetail } from "../data/members";
+import {
+  getMemberDetail,
+  listWaitingGuests,
+  type MemberDetail,
+} from "../data/members";
 import { getMemberPayments, type MemberPayments } from "../data/payments";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
 import { NotFound } from "./not-found";
@@ -53,12 +58,14 @@ export function MemberPage() {
   const state = useLoad(
     async () => {
       if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-      const [detail, payments] = await Promise.all([
+      const [detail, payments, guests] = await Promise.all([
         getMemberDetail(viewer, id),
         viewerCan(viewer, "payments.viewSheet") ? getMemberPayments(id) : null,
+        // Suggestions for the account email: people who signed in and wait.
+        viewerCan(viewer, "guests.link") ? listWaitingGuests() : [],
       ]);
       if (!detail) return null;
-      return { detail, payments };
+      return { detail, payments, guests };
     },
     [id, viewer.userId],
     "member",
@@ -73,14 +80,18 @@ export function MemberPage() {
   );
 }
 
+type WaitingGuest = Awaited<ReturnType<typeof listWaitingGuests>>[number];
+
 function MemberView({
   viewer,
   detail,
   payments,
+  guests,
 }: {
   viewer: Viewer;
   detail: MemberDetail;
   payments: MemberPayments | null;
+  guests: WaitingGuest[];
 }) {
   const { member, membership, status } = detail;
   const canEdit = viewerCan(viewer, "members.edit");
@@ -175,7 +186,9 @@ function MemberView({
               {detail.accountEmail ??
                 (member.profileId
                   ? "App account linked"
-                  : "No app account yet")}
+                  : member.pendingEmail
+                    ? `Waiting for ${member.pendingEmail}`
+                    : "No app account yet")}
             </p>
           </div>
           <StatusBadge status={status} />
@@ -287,20 +300,35 @@ function MemberView({
         </section>
       )}
 
-      {canLink && !member.profileId && member.isActive && (
+      {canLink && (
         <Disclosure
-          title="Claim link"
-          summary={claimStatusText(detail.claimLink)}
+          title="App account"
+          summary={accountSummary(detail)}
           icon="user"
         >
-          <ClaimLinkPanel
-            memberId={member.id}
-            firstName={firstName(member.fullName)}
-            phone={member.phone}
-            gymName={gym.fullName}
-            hasOpenLink={detail.claimLink.state === "open"}
-            createClaimLink={createClaimLink}
-          />
+          <AccountForm detail={detail} guests={guests} />
+          {!member.profileId && member.isActive && (
+            <div className="mt-6 border-t border-line pt-5">
+              <h3 className="font-semibold tracking-tight">
+                Or send a claim link
+              </h3>
+              <p className="mt-1 text-sm text-muted">
+                They tap it and sign in with any Google account.
+                {detail.claimLink.state !== "none" &&
+                  ` Last one: ${claimStatusText(detail.claimLink)}.`}
+              </p>
+              <div className="mt-4">
+                <ClaimLinkPanel
+                  memberId={member.id}
+                  firstName={firstName(member.fullName)}
+                  phone={member.phone}
+                  gymName={gym.fullName}
+                  hasOpenLink={detail.claimLink.state === "open"}
+                  createClaimLink={createClaimLink}
+                />
+              </div>
+            </div>
+          )}
         </Disclosure>
       )}
 
@@ -839,6 +867,101 @@ function FreezeControls({
       {history}
     </>
   );
+}
+
+/**
+ * Which Google account the member signs in with, and a way to change it.
+ * Typing the email of someone in Guests links them now; any other email is
+ * kept, and links on that person's first Google sign-in. The account it
+ * replaces goes back to Guests, ready to be given to someone else.
+ */
+function AccountForm({
+  detail,
+  guests,
+}: {
+  detail: MemberDetail;
+  guests: WaitingGuest[];
+}) {
+  const { member } = detail;
+  const current = member.profileId
+    ? (detail.accountEmail ?? "")
+    : (member.pendingEmail ?? "");
+  const has = !!member.profileId || !!member.pendingEmail;
+  const suggestions = guests.filter((guest) => guest.email);
+  const listId = `guest-emails-${member.id}`;
+
+  return (
+    <div className="space-y-5">
+      <ActionForm
+        action={setMemberAccount}
+        submitLabel={has ? "Change account" : "Link account"}
+        className="max-w-md"
+      >
+        <input type="hidden" name="memberId" value={member.id} />
+        <Field
+          label="Google email"
+          hint={
+            suggestions.length
+              ? `Start typing to pick from the ${suggestions.length} ${suggestions.length === 1 ? "person" : "people"} waiting in Guests, or enter any Gmail.`
+              : "If they haven't signed in yet, they're linked the first time they sign in with Google using this email."
+          }
+        >
+          <input
+            // Remount when the saved account changes, so the box shows it.
+            key={current}
+            name="email"
+            type="email"
+            inputMode="email"
+            required
+            maxLength={254}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="name@gmail.com"
+            defaultValue={current}
+            list={suggestions.length ? listId : undefined}
+            className={inputClass}
+          />
+        </Field>
+        {suggestions.length > 0 && (
+          <datalist id={listId}>
+            {suggestions.map((guest) => (
+              <option key={guest.id} value={guest.email!}>
+                {guest.fullName || guest.email}
+              </option>
+            ))}
+          </datalist>
+        )}
+      </ActionForm>
+
+      {has && (
+        <ActionForm
+          action={setMemberAccount}
+          submitLabel="Remove account"
+          pendingLabel="Removing…"
+          variant="outline-dark"
+          className="border-t border-line pt-4"
+        >
+          <input type="hidden" name="memberId" value={member.id} />
+          <input type="hidden" name="email" value="" />
+          <p className="text-sm text-muted">
+            {member.profileId
+              ? "They stop seeing this membership in the app. Their account goes back to Guests."
+              : "Stop waiting for this email."}
+          </p>
+        </ActionForm>
+      )}
+    </div>
+  );
+}
+
+function accountSummary(detail: MemberDetail): string {
+  const { member } = detail;
+  if (member.profileId) return detail.accountEmail ?? "Linked";
+  if (member.pendingEmail) return `Waiting for ${member.pendingEmail}`;
+  return detail.claimLink.state === "open"
+    ? `Not linked · ${claimStatusText(detail.claimLink)}`
+    : "Not linked";
 }
 
 function claimStatusText(claim: MemberDetail["claimLink"]): string {

@@ -91,6 +91,9 @@ export const members = pgTable("members", {
   phone: text("phone").notNull(),
   isActive: boolean("is_active").notNull().default(true),
   profileId: uuid("profile_id").references(() => profiles.id),
+  // An email staff typed before that person ever signed in; their first
+  // Google sign-in links them (see set_member_account).
+  pendingEmail: text("pending_email"),
   reminderConsentAt: timestamp("reminder_consent_at", { withTimezone: true }),
   remindersMuted: boolean("reminders_muted").notNull().default(false),
   createdBy: uuid("created_by").default(currentUser),

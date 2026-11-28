@@ -1,12 +1,13 @@
 // Mirrors src/app/app/guests/page.tsx.
+import { useState } from "react";
 import { NavIconSvg } from "@/components/nav/nav-icons";
 import { Initial } from "@/components/nav/side-nav";
 import { ActionForm } from "@/components/ui/action-form";
 import { Checkbox, Field, inputClass } from "@/components/ui/field";
 import { Tabs } from "@/components/ui/tabs";
 import { formatDateTime, formatShortDate, todayAtGym } from "@/lib/dates";
+import { MemberPicker } from "@/members/components/member-picker";
 import { NewMembershipFields } from "@/members/components/new-membership-fields";
-import { formatMobile } from "@/members/phone";
 import { convertGuest, linkGuest } from "../actions/members";
 import { listUnclaimedMembers, listWaitingGuests } from "../data/members";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
@@ -30,6 +31,33 @@ export function GuestsPage() {
     "guests",
   );
   return <Loaded state={state}>{(data) => <GuestsView {...data} />}</Loaded>;
+}
+
+/**
+ * Links this guest's account to a member who is already on the books. The
+ * button names the member picked, so the save can't go to the wrong one
+ * unnoticed.
+ */
+function LinkGuestForm({
+  guestId,
+  members,
+}: {
+  guestId: string;
+  members: GuestsData["unclaimed"];
+}) {
+  const [memberId, setMemberId] = useState<string | null>(null);
+  const picked = members.find((member) => member.id === memberId);
+  return (
+    <ActionForm
+      action={linkGuest}
+      submitLabel={picked ? `Link to ${picked.memberCode}` : "Link account"}
+      pendingLabel="Linking…"
+      success="Linked."
+    >
+      <input type="hidden" name="profileId" value={guestId} />
+      <MemberPicker members={members} value={memberId} onChange={setMemberId} />
+    </ActionForm>
+  );
 }
 
 function GuestsView({ guests, unclaimed }: GuestsData) {
@@ -137,38 +165,10 @@ function GuestsView({ guests, unclaimed }: GuestsData) {
                           id: "existing",
                           label: "Already a member",
                           content: (
-                            <ActionForm
-                              action={linkGuest}
-                              submitLabel="Link account"
-                              success="Linked."
-                              className="space-y-4"
-                            >
-                              <input
-                                type="hidden"
-                                name="profileId"
-                                value={guest.id}
-                              />
-                              <Field label="Member">
-                                <select
-                                  name="memberId"
-                                  required
-                                  defaultValue=""
-                                  className={inputClass}
-                                >
-                                  <option value="" disabled>
-                                    {unclaimed.length
-                                      ? "Pick a member"
-                                      : "None available"}
-                                  </option>
-                                  {unclaimed.map((member) => (
-                                    <option key={member.id} value={member.id}>
-                                      {member.memberCode} · {member.fullName} ·{" "}
-                                      {formatMobile(member.phone)}
-                                    </option>
-                                  ))}
-                                </select>
-                              </Field>
-                            </ActionForm>
+                            <LinkGuestForm
+                              guestId={guest.id}
+                              members={unclaimed}
+                            />
                           ),
                         },
                       ]}

@@ -54,7 +54,17 @@ export function describeAuditEntry(entry: AuditEntryInput): string {
         return `${str(after, "member_code")} ${str(after, "full_name")} marked ${after?.is_active ? "active" : "inactive"}`;
       }
       if (str(before, "profile_id") !== str(after, "profile_id")) {
-        return `${str(after, "member_code")} ${str(after, "full_name")} ${str(after, "profile_id") ? "linked to an account" : "unlinked from its account"}`;
+        const change = !str(after, "profile_id")
+          ? "unlinked from its account"
+          : str(before, "profile_id")
+            ? "moved to another account"
+            : "linked to an account";
+        return `${str(after, "member_code")} ${str(after, "full_name")} ${change}`;
+      }
+      if (str(before, "pending_email") !== str(after, "pending_email")) {
+        return str(after, "pending_email")
+          ? `${str(after, "member_code")} ${str(after, "full_name")} waits for ${str(after, "pending_email")} to sign in`
+          : `${str(after, "member_code")} ${str(after, "full_name")} no longer waits for an email`;
       }
       return `Edited member ${str(after, "member_code")} ${str(after, "full_name")}`;
     case "memberships":
