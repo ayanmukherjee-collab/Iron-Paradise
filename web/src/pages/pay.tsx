@@ -1,5 +1,5 @@
 // Record a payment: which plan it pays for (how many months) and the money
-// actually received. Nothing is filled in or worked out from a fee; the
+// actually received. The member's price list suggests an amount, but the
 // amount typed is what every total and chart counts.
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
@@ -7,13 +7,15 @@ import { ActionForm } from "@/components/ui/action-form";
 import { BackLink } from "@/components/ui/back-link";
 import { Field, inputClass } from "@/components/ui/field";
 import { formatDate, todayAtGym } from "@/lib/dates";
-import { formatPaise } from "@/lib/money";
+import { formatPaise, paiseToInput } from "@/lib/money";
 import { PaymentFields } from "@/payments/components/payment-fields";
 import { skipText } from "@/payments/describe";
+import { cheapestQuote, type PlanPrice } from "@/payments/pay-options";
 import { firstPaymentNextDue, nextDueAfter } from "@/payments/plan-quote";
 import { recordPayment } from "../actions/payments";
 import { listPlans, type Plan } from "../data/members";
 import { getPaymentForm, type PaymentFormData } from "../data/payments";
+import { getMemberPricing } from "../data/prices";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
 import { NotFound } from "./not-found";
 
@@ -23,11 +25,12 @@ export function RecordPaymentPage() {
   useTitle("Record payment");
   const state = useLoad(async () => {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-    const [form, plans] = await Promise.all([
+    const [form, plans, pricing] = await Promise.all([
       getPaymentForm(id),
       listPlans(true),
+      getMemberPricing(id),
     ]);
-    return form ? { form, plans } : null;
+    return form ? { form, plans, prices: pricing?.prices ?? [] } : null;
   }, [id]);
   return (
     <Loaded state={state}>
@@ -45,10 +48,13 @@ export function RecordPaymentPage() {
 function PaymentForm({
   form,
   plans,
+  prices,
   period,
 }: {
   form: PaymentFormData;
   plans: Plan[];
+  /** What each plan costs this member (data/prices.ts). */
+  prices: PlanPrice[];
   period: string | null;
 }) {
   const today = todayAtGym();
@@ -74,6 +80,7 @@ function PaymentForm({
 
   const picked = plans.find((plan) => plan.id === planId) ?? null;
   const months = picked?.durationMonths ?? 0;
+  const quote = picked ? cheapestQuote(months, prices) : null;
   const start = form.periods.find((p) => p.index === firstPeriod);
   // Starting later than the oldest unpaid month skips the months before it
   // (ledger.ts): say so before saving.
@@ -132,6 +139,7 @@ function PaymentForm({
             <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {plans.map((plan) => {
                 const on = plan.id === planId;
+                const price = cheapestQuote(plan.durationMonths, prices);
                 return (
                   <button
                     key={plan.id}
@@ -148,6 +156,7 @@ function PaymentForm({
                     >
                       {plan.durationMonths}{" "}
                       {plan.durationMonths === 1 ? "month" : "months"}
+                      {price && ` · ${formatPaise(price.pricePaise)}`}
                     </span>
                   </button>
                 );
@@ -174,6 +183,22 @@ function PaymentForm({
                 "Pick one."
               )}
             </p>
+            {quote && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  const amount =
+                    event.currentTarget.form?.elements.namedItem("amount");
+                  if (amount instanceof HTMLInputElement) {
+                    amount.value = paiseToInput(quote.pricePaise);
+                    amount.focus();
+                  }
+                }}
+                className="mt-2 text-sm font-medium underline decoration-line underline-offset-4 hover:decoration-ink"
+              >
+                Their price is {formatPaise(quote.pricePaise)}: fill it in
+              </button>
+            )}
           </fieldset>
 
           {form.firstPayment ? (

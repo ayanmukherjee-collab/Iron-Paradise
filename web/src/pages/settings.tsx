@@ -38,15 +38,34 @@ import {
   type ClosedHistory,
   type Plan,
 } from "../data/members";
+import {
+  getPaySettings,
+  listPriceLists,
+  priceListCounts,
+  unlistedMembersByFee,
+} from "../data/prices";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
 import { env } from "../lib/env";
+import { PriceListsSection, type PriceListsData } from "./settings-prices";
+import { AddRow, Row } from "./settings-rows";
 
 type SettingsData = {
   plans: Plan[];
   quietDays: number;
   hours: Awaited<ReturnType<typeof getHoursSettings>> | null;
   history: ClosedHistory | null;
+  prices: PriceListsData | null;
 };
+
+async function loadPriceLists(): Promise<PriceListsData> {
+  const [lists, counts, unlisted, { cardioPaise }] = await Promise.all([
+    listPriceLists(),
+    priceListCounts(),
+    unlistedMembersByFee(),
+    getPaySettings(),
+  ]);
+  return { lists, counts, unlisted, cardioPaise };
+}
 
 /**
  * Every staff account has Settings: notifications for everyone, closures
@@ -60,13 +79,14 @@ export function SettingsPage() {
   const canClose = viewerCan(viewer, "bulletin.publish");
   const state = useLoad(
     async (): Promise<SettingsData> => {
-      const [plans, quietDays, hours, history] = await Promise.all([
+      const [plans, quietDays, hours, history, prices] = await Promise.all([
         isOwner ? listPlans() : Promise.resolve([]),
         isOwner ? getGoneQuietDays() : Promise.resolve(30),
         canClose ? getHoursSettings() : Promise.resolve(null),
         isOwner ? getClosedHistory() : Promise.resolve(null),
+        isOwner ? loadPriceLists() : Promise.resolve(null),
       ]);
-      return { plans, quietDays, hours, history };
+      return { plans, quietDays, hours, history, prices };
     },
     [viewer.userId, viewer.role],
     "settings",
@@ -74,7 +94,13 @@ export function SettingsPage() {
   return <Loaded state={state}>{(data) => <SettingsView {...data} />}</Loaded>;
 }
 
-function SettingsView({ plans, quietDays, hours, history }: SettingsData) {
+function SettingsView({
+  plans,
+  quietDays,
+  hours,
+  history,
+  prices,
+}: SettingsData) {
   const today = todayAtGym();
   const viewer = useViewer();
   const isOwner = viewerCan(viewer, "plans.edit");
@@ -152,6 +178,8 @@ function SettingsView({ plans, quietDays, hours, history }: SettingsData) {
               </AddRow>
             </ul>
           </section>
+
+          {prices && <PriceListsSection data={prices} plans={plans} />}
 
           <section>
             <h2 className="px-1 section-title">Opening hours</h2>
@@ -310,48 +338,6 @@ function ClosuresSection({
 }
 
 /**
- * One setting as a list row: what it is now, with an Edit toggle that opens
- * the form underneath.
- */
-function Row({
-  title,
-  detail,
-  badge,
-  children,
-}: {
-  title: string;
-  detail: string;
-  badge?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <details className="group -mx-5 sm:-mx-6">
-      <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-5 py-3 transition-colors select-none hover:bg-canvas/50 sm:px-6 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className="truncate font-medium">{title}</span>
-            {badge && (
-              <span className="rounded-badge bg-canvas px-2 py-0.5 text-xs text-muted">
-                {badge}
-              </span>
-            )}
-          </span>
-          <span className="block truncate text-sm text-muted">{detail}</span>
-        </span>
-        <NavIconSvg
-          icon="chevronDown"
-          className="size-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
-        />
-        <span className="sr-only">Edit</span>
-      </summary>
-      <div className="details-body border-t border-line px-5 pt-4 pb-5 sm:px-6">
-        {children}
-      </div>
-    </details>
-  );
-}
-
-/**
  * The yearly close: when it runs, and the totals it kept from the years it
  * cleared out (see supabase/migrations/*_year_close.sql).
  */
@@ -408,31 +394,6 @@ function HistorySection({
         ))}
       </ul>
     </section>
-  );
-}
-
-/** The last row of a list: a + that opens the form for a new entry. */
-function AddRow({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <li className="list-row">
-      <details className="group -mx-5 sm:-mx-6">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 font-medium transition-colors select-none hover:bg-canvas/50 sm:px-6 [&::-webkit-details-marker]:hidden">
-          <span className="flex size-7 items-center justify-center rounded-full bg-ink text-white transition-transform duration-200 group-open:rotate-45">
-            <NavIconSvg icon="plus" className="size-4" />
-          </span>
-          {label}
-        </summary>
-        <div className="details-body border-t border-line px-5 pt-4 pb-5 sm:px-6">
-          {children}
-        </div>
-      </details>
-    </li>
   );
 }
 

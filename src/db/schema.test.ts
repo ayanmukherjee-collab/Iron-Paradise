@@ -65,6 +65,7 @@ describe("the Drizzle schema matches the migrations", () => {
     );
     expect(result.rows.map((row) => row.proname)).toEqual([
       "add_member",
+      "assign_price_list",
       "attendance_month",
       "bulletin",
       "check_in",
@@ -92,6 +93,7 @@ describe("the Drizzle schema matches the migrations", () => {
       "monthly_analytics",
       "own_member_id",
       "own_membership_ids",
+      "pay_settings",
       "printed_checkin_code",
       "publish_bulletin",
       "reactivate_member",
@@ -99,7 +101,9 @@ describe("the Drizzle schema matches the migrations", () => {
       "redeem_claim_token",
       "regenerate_printed_checkin_code",
       "revoke_desk_display",
+      "save_price_list",
       "save_push_subscription",
+      "set_price_list",
       "set_user_active",
       "set_user_role",
       "start_membership",

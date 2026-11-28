@@ -12,6 +12,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -125,9 +126,36 @@ export const memberships = pgTable("memberships", {
     .$type<DueChangeRow[]>()
     .notNull()
     .default(sql`'[]'::jsonb`),
+  // The price list the app suggests amounts from; null means a custom fee.
+  // The fee rows follow it (see the price_lists migration).
+  priceListId: uuid("price_list_id").references(() => priceLists.id),
+  /** The cardio add-on, at gym_settings.cardio_paise a month. */
+  cardio: boolean("cardio").notNull().default(false),
   createdBy: uuid("created_by").default(currentUser),
   ...timestamps,
 });
+
+/** Prices for some of the plans; each member is given one list. */
+export const priceLists = pgTable("price_lists", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  isActive: boolean("is_active").notNull().default(true),
+  ...timestamps,
+});
+
+export const priceListPrices = pgTable(
+  "price_list_prices",
+  {
+    priceListId: uuid("price_list_id")
+      .notNull()
+      .references(() => priceLists.id, { onDelete: "cascade" }),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => plans.id),
+    pricePaise: integer("price_paise").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.priceListId, table.planId] })],
+);
 
 export const membershipFees = pgTable("membership_fees", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -171,6 +199,8 @@ export const gymSettings = pgTable("gym_settings", {
     .default("1.00"),
   crowdFullMinutes: smallint("crowd_full_minutes").notNull().default(45),
   crowdGoneMinutes: smallint("crowd_gone_minutes").notNull().default(120),
+  /** The cardio add-on, a month, for any plan. */
+  cardioPaise: integer("cardio_paise").notNull().default(20000),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
