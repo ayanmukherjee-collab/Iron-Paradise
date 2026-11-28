@@ -4,40 +4,20 @@
 // saves them, then goes back to the page the link was on.
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { checkInUrl } from "@/attendance/code";
-import { printedQrPdf } from "@/attendance/qr-pdf";
-import { gym } from "@/content/landing";
-import { formatDate, todayAtGym } from "@/lib/dates";
+import { todayAtGym } from "@/lib/dates";
 import { ledgerTable, sheetTable, toCsv, toXlsx } from "@/payments/export";
 import { sheetMonths } from "@/payments/sheet";
 import { getCheckInSetup } from "../data/attendance";
 import { getPaymentSheet, listLedgerForExport } from "../data/payments";
 import { useTitle } from "../data/use-load";
-import { env } from "../lib/env";
-
-interface File {
-  body: BlobPart;
-  name: string;
-  type: string;
-}
-
-function save({ body, name, type }: File) {
-  const url = URL.createObjectURL(new Blob([body], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `iron-paradise-${name}`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
+import { printedQrFile, saveFile, type FileToSave } from "../lib/save-file";
 
 /** Builds a file once, saves it, then returns to `back`. */
 function Download({
   build,
   back,
 }: {
-  build: () => Promise<File>;
+  build: () => Promise<FileToSave>;
   back: string;
 }) {
   const navigate = useNavigate();
@@ -49,7 +29,7 @@ function Download({
     started.current = true;
     build().then(
       (file) => {
-        save(file);
+        saveFile(file);
         navigate(back, { replace: true });
       },
       (failure: unknown) =>
@@ -80,7 +60,7 @@ export function PaymentsExportPage() {
   const format = params.get("format") ?? "csv";
   const to = params.get("to");
 
-  async function build(): Promise<File> {
+  async function build(): Promise<FileToSave> {
     if (!formats.has(format)) throw new Error("Unknown export format");
     const today = todayAtGym();
     if (format === "ledger") {
@@ -119,23 +99,14 @@ export function PaymentsExportPage() {
 export function PrintedQrPage() {
   useTitle("Printed QR");
 
-  async function build(): Promise<File> {
+  async function build(): Promise<FileToSave> {
     const setup = await getCheckInSetup();
     if (!setup.printedQrEnabled) {
       throw new Error(
         "The printed QR is switched off. Switch it on to download it.",
       );
     }
-    const pdf = printedQrPdf({
-      url: checkInUrl(setup.printedCode, env.siteUrl),
-      gymName: gym.name,
-      madeOn: formatDate(todayAtGym()),
-    });
-    return {
-      body: new Uint8Array(pdf),
-      name: "check-in-qr.pdf",
-      type: "application/pdf",
-    };
+    return printedQrFile(setup.printedCode);
   }
 
   return <Download build={build} back="/app/attendance/setup" />;

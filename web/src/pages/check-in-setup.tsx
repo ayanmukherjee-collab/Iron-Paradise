@@ -17,6 +17,7 @@ import { useViewer, viewerCan } from "../auth/viewer";
 import { getCheckInSetup, type CheckInSetup } from "../data/attendance";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
 import { env } from "../lib/env";
+import { printedQrFile, saveFile } from "../lib/save-file";
 
 export function CheckInSetupPage() {
   useTitle("Check-in QR");
@@ -65,14 +66,16 @@ function SetupView({ setup }: { setup: CheckInSetup }) {
                 />
               </div>
 
-              <a
-                href="/app/attendance/setup/printed-qr"
+              {/* Built right here on tap: a link with `download` would save
+                  the app's empty page instead of the PDF. */}
+              <button
+                type="button"
                 className="mt-4 btn-dark w-full"
-                download
+                onClick={() => saveFile(printedQrFile(setup.printedCode))}
               >
                 <NavIconSvg icon="download" className="size-[1.1rem]" />
                 PDF
-              </a>
+              </button>
 
               {isOwner && (
                 <div className="mt-5 border-t border-line pt-5">
