@@ -23,6 +23,7 @@ import {
 import { withUserContext, type Database } from "@/db/user-context";
 import { addDays, addMonthsClamped, todayAtGym } from "@/lib/dates";
 import {
+  activeFreeze,
   feeOn,
   isGoneQuiet,
   membershipStatus,
@@ -278,13 +279,25 @@ describe("the payment sheet", () => {
     });
   });
 
-  it("keeps old debts and inactive members' debts on their rows", async () => {
+  it("drops what was left unpaid on ended memberships", async () => {
     const rows = await getPaymentSheet(viewers.owner, []);
-    expect(rowOf(rows, "Gita")!.owedPaise).toBeGreaterThan(0);
-    expect(rowOf(rows, "Gita")!.standing).toBe("paid");
-    expect(rowOf(rows, "Dev")).toMatchObject({ standing: null, nextDue: null });
-    expect(rowOf(rows, "Dev")!.owedPaise).toBeGreaterThan(0);
+    expect(rowOf(rows, "Gita")).toMatchObject({
+      owedPaise: 0,
+      standing: "paid",
+    });
+    expect(rowOf(rows, "Dev")).toMatchObject({
+      standing: null,
+      nextDue: null,
+      owedPaise: 0,
+    });
     expect(rowOf(rows, "Jay")).toBeUndefined();
+  });
+
+  it("marks members a freeze holds today", async () => {
+    const rows = await getPaymentSheet(viewers.owner, []);
+    expect(rowOf(rows, "Farid")!.frozen).toBe(true);
+    expect(rowOf(rows, "Asha")!.frozen).toBe(false);
+    expect(rowOf(rows, "Dev")!.frozen).toBe(false);
   });
 
   it("is what it was when every payment was loaded, cells and all", async () => {
@@ -409,12 +422,12 @@ function originalPaymentSheet(viewer: Viewer, months: string[]) {
           fullName: member.fullName,
           phone: member.phone,
           isActive: member.isActive,
+          frozen: current
+            ? activeFreeze(facts.get(current.id)!.freezes, today) !== null
+            : false,
           feePaise: currentFees ? feeOn(currentFees, today) : null,
           standing: member.isActive ? (currentLedger?.standing ?? null) : null,
-          owedPaise: withLedgers.reduce(
-            (sum, entry) => sum + entry.ledger.owedPaise,
-            0,
-          ),
+          owedPaise: member.isActive ? (currentLedger?.owedPaise ?? 0) : 0,
           lastPayment: paid?.last ?? null,
           paidThisMonthPaise: paid?.thisMonthPaise ?? 0,
           nextDue: member.isActive ? nextDue : null,

@@ -7,30 +7,54 @@ import {
   type MoneyFigures,
 } from "@/payments/components/money-cards";
 import { PaymentSheet } from "@/payments/components/payment-sheet";
+import { useViewer, viewerCan } from "../auth/viewer";
 import { getPaymentSheet, type SheetRow } from "../data/payments";
+import { listPendingClaims, type PendingClaim } from "../data/self-pay";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
+import { ClaimsQueue } from "./claims-queue";
 
 export function PaymentsPage() {
   useTitle("Payments");
+  const canConfirm = viewerCan(useViewer(), "payments.record");
   // No month columns: this list never shows them (only the export does).
-  const state = useLoad(() => getPaymentSheet([]), [], "payments");
-  return (
-    <Loaded state={state}>{(rows) => <PaymentsView rows={rows} />}</Loaded>
+  const state = useLoad(
+    async () => {
+      const [rows, claims] = await Promise.all([
+        getPaymentSheet([]),
+        canConfirm ? listPendingClaims() : Promise.resolve([]),
+      ]);
+      return { rows, claims };
+    },
+    [canConfirm],
+    "payments",
   );
+  return <Loaded state={state}>{(data) => <PaymentsView {...data} />}</Loaded>;
 }
 
-function PaymentsView({ rows }: { rows: SheetRow[] }) {
+function PaymentsView({
+  rows: allRows,
+  claims,
+}: {
+  rows: SheetRow[];
+  claims: PendingClaim[];
+}) {
   const today = todayAtGym();
   const thisMonth = today.slice(0, 7);
-  // Removed members drop out of dues; what they still owe stays on their row.
-  const current = rows.filter((row) => row.isActive);
+  // ₹0 members are left out of payments altogether.
+  const rows = allRows.filter((row) => row.feePaise !== 0);
+  // Dues count only for members being billed now: not removed or frozen
+  // ones (owner's decision of 2026-11-28).
+  const billed = rows.filter((row) => row.isActive && !row.frozen);
   const figures: MoneyFigures = {
-    outstandingPaise: current.reduce((sum, row) => sum + row.owedPaise, 0),
-    owing: current.filter((row) => row.owedPaise > 0).length,
-    paying: current.filter((row) => row.standing && row.standing !== "free")
+    outstandingPaise: billed.reduce((sum, row) => sum + row.owedPaise, 0),
+    owing: billed.filter((row) => row.owedPaise > 0).length,
+    paying: billed.filter((row) => row.standing && row.standing !== "free")
       .length,
-    overdue: current.filter((row) => row.standing === "overdue").length,
-    collectedPaise: rows.reduce((sum, row) => sum + row.paidThisMonthPaise, 0),
+    overdue: billed.filter((row) => row.standing === "overdue").length,
+    collectedPaise: allRows.reduce(
+      (sum, row) => sum + row.paidThisMonthPaise,
+      0,
+    ),
   };
 
   return (
@@ -39,6 +63,8 @@ function PaymentsView({ rows }: { rows: SheetRow[] }) {
         <h1 className="page-title">Payments</h1>
         <ExportMenu />
       </header>
+
+      <ClaimsQueue claims={claims} />
 
       <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 [&>*:first-child]:col-span-2 lg:[&>*:first-child]:col-span-1">
         <MoneyCards

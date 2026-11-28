@@ -72,6 +72,36 @@ describe("describeAuditEntry for account links", () => {
       }),
     ).toBe("IP-0003 Test Member unlinked from its account");
   });
+
+  it("says when a member moves to another account", () => {
+    expect(
+      describeAuditEntry({
+        tableName: "members",
+        action: "update",
+        before: { ...member, profile_id: "a-profile" },
+        after: { ...member, profile_id: "b-profile" },
+      }),
+    ).toBe("IP-0003 Test Member moved to another account");
+  });
+
+  it("says when a member waits for an email, and stops", () => {
+    expect(
+      describeAuditEntry({
+        tableName: "members",
+        action: "update",
+        before: { ...member, profile_id: null, pending_email: null },
+        after: { ...member, profile_id: null, pending_email: "a@gmail.com" },
+      }),
+    ).toBe("IP-0003 Test Member waits for a@gmail.com to sign in");
+    expect(
+      describeAuditEntry({
+        tableName: "members",
+        action: "update",
+        before: { ...member, profile_id: null, pending_email: "a@gmail.com" },
+        after: { ...member, profile_id: null, pending_email: null },
+      }),
+    ).toBe("IP-0003 Test Member no longer waits for an email");
+  });
 });
 
 describe("describeAuditEntry for due-day changes", () => {

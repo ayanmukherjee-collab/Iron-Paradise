@@ -31,7 +31,12 @@ const newMemberFields = {
 
 export const addMember = guardedAction({
   permission: "members.edit",
-  input: z.object(newMemberFields),
+  input: z.object({
+    ...newMemberFields,
+    // From NewMembershipFields: the fee already follows the list.
+    priceListId: optionalPlanId,
+    cardio: checkbox,
+  }),
   run: async (input) => {
     const memberId = await rpc<string>("add_member", {
       full_name: input.fullName,
@@ -41,6 +46,16 @@ export const addMember = guardedAction({
       fee_paise: input.fee,
       reminder_consent: input.reminderConsent,
     });
+    if (input.priceListId) {
+      await rpc("set_price_list", {
+        target_member: memberId,
+        price_list: input.priceListId,
+        cardio: input.cardio,
+        fee_paise: null,
+        effective_from: null,
+        note: null,
+      });
+    }
     return { redirectTo: `/app/members/${memberId}` };
   },
 });
@@ -241,13 +256,46 @@ export const linkGuest = guardedAction({
   permission: "guests.link",
   input: z.object({
     profileId: z.uuid(),
-    memberId: z.uuid("Pick the member record to link"),
+    memberId: z.uuid("Pick the member from the list first"),
   }),
   run: async ({ profileId, memberId }) => {
     await rpc("link_guest_to_member", {
       target_profile: profileId,
       target_member: memberId,
     });
+  },
+});
+
+const accountMessages = {
+  linked: "Linked. They see their card the next time they open the app.",
+  waiting:
+    "Saved. Nobody has signed in with this email yet: their card appears the first time they sign in with Google using it.",
+  unlinked: "Removed. That account no longer sees this membership.",
+} as const;
+
+/**
+ * Sets, changes or removes the Google account a member signs in with. An
+ * empty email removes it. The account it replaces goes back to Guests.
+ */
+export const setMemberAccount = guardedAction({
+  permission: "guests.link",
+  input: z.object({
+    memberId: z.uuid(),
+    email: z
+      .string()
+      .trim()
+      .max(254)
+      .refine(
+        (value) => value === "" || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value),
+        "Enter a full email address, like name@gmail.com",
+      ),
+  }),
+  run: async ({ memberId, email }) => {
+    const outcome = await rpc<keyof typeof accountMessages>(
+      "set_member_account",
+      { target_member: memberId, account_email: email },
+    );
+    return { message: accountMessages[outcome] };
   },
 });
 

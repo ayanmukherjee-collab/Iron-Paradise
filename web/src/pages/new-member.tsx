@@ -5,10 +5,12 @@ import { Checkbox, Field, inputClass } from "@/components/ui/field";
 import { todayAtGym } from "@/lib/dates";
 import { NewMembershipFields } from "@/members/components/new-membership-fields";
 import { addMember } from "../actions/members";
-import { useTitle } from "../data/use-load";
+import { getPriceListChoices } from "../data/prices";
+import { Loaded, useLoad, useTitle } from "../data/use-load";
 
 export function NewMemberPage() {
   useTitle("Add member");
+  const choices = useLoad(getPriceListChoices, [], "price-list-choices");
   return (
     <section className="max-w-lg">
       <header className="page-header">
@@ -43,7 +45,15 @@ export function NewMemberPage() {
             className={inputClass}
           />
         </Field>
-        <NewMembershipFields today={todayAtGym()} />
+        <Loaded state={choices}>
+          {({ lists, cardioPaise }) => (
+            <NewMembershipFields
+              today={todayAtGym()}
+              priceLists={lists}
+              cardioPaise={cardioPaise}
+            />
+          )}
+        </Loaded>
         <Checkbox
           name="reminderConsent"
           label="They agree to get payment reminders"

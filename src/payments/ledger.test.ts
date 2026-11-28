@@ -153,13 +153,13 @@ describe("a payment pays for whole months", () => {
     expect(ledger.nextUnpaid?.dueOn).toBe("2026-06-12");
   });
 
-  it("starts where the payment says, leaving older debt in place", () => {
+  it("starts where the payment says, skipping unpaid months before it", () => {
     const ledger = buildLedger(membership(), [pay(1)], "2026-04-20");
     expect(summary(ledger).slice(0, 2)).toEqual([
-      "2026-03-12 0/60000 overdue",
+      "2026-03-12 0/60000 skipped",
       "2026-04-12 60000/60000 paid",
     ]);
-    expect(ledger.nextUnpaid?.dueOn).toBe("2026-03-12");
+    expect(ledger.nextUnpaid?.dueOn).toBe("2026-05-12");
   });
 
   it("pays a month once, however many payments cover it", () => {
@@ -178,6 +178,80 @@ describe("a payment pays for whole months", () => {
     ).toEqual(
       summary(buildLedger(membership(), [first, second], "2026-05-01")),
     );
+  });
+});
+
+describe("a desk payment settles the unpaid months before it", () => {
+  // Paid March, gone April to August, back and paying in September.
+  const back = [pay(0), pay(6)];
+
+  it("skips the missed months, so they owe nothing", () => {
+    const ledger = buildLedger(membership(), back, "2026-09-20");
+    expect(summary(ledger)).toEqual([
+      "2026-03-12 60000/60000 paid",
+      "2026-04-12 0/60000 skipped",
+      "2026-05-12 0/60000 skipped",
+      "2026-06-12 0/60000 skipped",
+      "2026-07-12 0/60000 skipped",
+      "2026-08-12 0/60000 skipped",
+      "2026-09-12 60000/60000 paid",
+      "2026-10-12 0/60000 upcoming",
+    ]);
+    expect(ledger.owedPaise).toBe(0);
+    expect(ledger.standing).toBe("paid");
+    expect(ledger.nextUnpaid?.dueOn).toBe("2026-10-12");
+  });
+
+  it("brings the months back when that payment goes", () => {
+    const ledger = buildLedger(membership(), [back[0]], "2026-09-20");
+    expect(ledger.owedPaise).toBe(6 * 60000);
+    expect(ledger.standing).toBe("overdue");
+  });
+
+  it("charges the missed months when the payment starts on them", () => {
+    const ledger = buildLedger(membership(), [pay(0), pay(1, 6)], "2026-09-20");
+    expect(ledger.periods.slice(0, 7).every((p) => p.status === "paid")).toBe(
+      true,
+    );
+    expect(ledger.owedPaise).toBe(0);
+  });
+
+  it("skips only unpaid months, leaving paid and free ones as they are", () => {
+    const ledger = buildLedger(
+      membership({
+        fees: [fee(60000, "2026-03-12"), fee(0, "2026-05-01")],
+      }),
+      [pay(1), pay(3)],
+      "2026-06-20",
+    );
+    expect(summary(ledger).slice(0, 4)).toEqual([
+      "2026-03-12 0/60000 skipped",
+      "2026-04-12 60000/60000 paid",
+      "2026-05-12 0/0 free",
+      "2026-06-12 0/0 free",
+    ]);
+  });
+
+  it("works across a freeze, on the moved due dates", () => {
+    const ledger = buildLedger(
+      membership({
+        freezes: [{ startsOn: "2026-04-01", endsOn: "2026-04-10" }],
+      }),
+      [pay(0), pay(3)],
+      "2026-06-30",
+    );
+    expect(summary(ledger).slice(0, 4)).toEqual([
+      "2026-03-12 60000/60000 paid",
+      "2026-04-22 0/60000 skipped",
+      "2026-05-22 0/60000 skipped",
+      "2026-06-22 60000/60000 paid",
+    ]);
+    expect(ledger.owedPaise).toBe(0);
+  });
+
+  it("moves the month after the skipped ones when the due date changes", () => {
+    const ledger = buildLedger(membership(), back, "2026-09-20");
+    expect(reschedulablePeriod(ledger, "2026-09-20")).toBe(7);
   });
 });
 
@@ -274,6 +348,17 @@ describe("freezes and leaving", () => {
 
 describe("choosing where a payment starts", () => {
   it("offers unpaid periods first, then future ones for advances", () => {
+    const periods = payablePeriods(membership(), [pay(0)], "2026-05-20", 2);
+    expect(periods.map((p) => `${p.index} ${p.dueOn}`)).toEqual([
+      "1 2026-04-12",
+      "2 2026-05-12",
+      "3 2026-06-12",
+      "4 2026-07-12",
+      "5 2026-08-12",
+    ]);
+  });
+
+  it("does not offer months a later payment skipped", () => {
     const periods = payablePeriods(
       membership(),
       [pay(0), pay(2)],
@@ -281,7 +366,6 @@ describe("choosing where a payment starts", () => {
       2,
     );
     expect(periods.map((p) => `${p.index} ${p.dueOn}`)).toEqual([
-      "1 2026-04-12",
       "3 2026-06-12",
       "4 2026-07-12",
       "5 2026-08-12",

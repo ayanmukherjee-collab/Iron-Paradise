@@ -2912,6 +2912,12 @@ var pgTable = (name, columns2, extraConfig) => {
 };
 
 // node_modules/drizzle-orm/pg-core/primary-keys.js
+function primaryKey(...config) {
+  if (config[0].columns) {
+    return new PrimaryKeyBuilder(config[0].columns, config[0].name);
+  }
+  return new PrimaryKeyBuilder(config);
+}
 var PrimaryKeyBuilder = class {
   static [entityKind] = "PgPrimaryKeyBuilder";
   /** @internal */
@@ -3191,19 +3197,19 @@ function extractTablesRelationalConfig(schema, configHelpers) {
       const relations2 = value2.config(
         configHelpers(value2.table)
       );
-      let primaryKey;
+      let primaryKey2;
       for (const [relationName, relation] of Object.entries(relations2)) {
         if (tableName) {
           const tableConfig = tablesConfig[tableName];
           tableConfig.relations[relationName] = relation;
-          if (primaryKey) {
-            tableConfig.primaryKey.push(...primaryKey);
+          if (primaryKey2) {
+            tableConfig.primaryKey.push(...primaryKey2);
           }
         } else {
           if (!(dbName in relationsBuffer)) {
             relationsBuffer[dbName] = {
               relations: {},
-              primaryKey
+              primaryKey: primaryKey2
             };
           }
           relationsBuffer[dbName].relations[relationName] = relation;
@@ -3348,6 +3354,8 @@ __export(schema_exports, {
   paymentVoids: () => paymentVoids,
   payments: () => payments,
   plans: () => plans,
+  priceListPrices: () => priceListPrices,
+  priceLists: () => priceLists,
   profiles: () => profiles,
   pushSubscriptions: () => pushSubscriptions,
   reminderStage: () => reminderStage
@@ -6772,6 +6780,9 @@ var members = pgTable("members", {
   phone: text("phone").notNull(),
   isActive: boolean("is_active").notNull().default(true),
   profileId: uuid("profile_id").references(() => profiles.id),
+  // An email staff typed before that person ever signed in; their first
+  // Google sign-in links them (see set_member_account).
+  pendingEmail: text("pending_email"),
   reminderConsentAt: timestamp("reminder_consent_at", { withTimezone: true }),
   remindersMuted: boolean("reminders_muted").notNull().default(false),
   createdBy: uuid("created_by").default(currentUser),
@@ -6799,9 +6810,29 @@ var memberships = pgTable("memberships", {
   // Where staff moved the due date, oldest first; see the due_date_changes
   // migration. A change at period 0 replaces billingStartsOn.
   dueChanges: jsonb("due_changes").$type().notNull().default(sql`'[]'::jsonb`),
+  // The price list the app suggests amounts from; null means a custom fee.
+  // The fee rows follow it (see the price_lists migration).
+  priceListId: uuid("price_list_id").references(() => priceLists.id),
+  /** The cardio add-on, at gym_settings.cardio_paise a month. */
+  cardio: boolean("cardio").notNull().default(false),
   createdBy: uuid("created_by").default(currentUser),
   ...timestamps
 });
+var priceLists = pgTable("price_lists", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  isActive: boolean("is_active").notNull().default(true),
+  ...timestamps
+});
+var priceListPrices = pgTable(
+  "price_list_prices",
+  {
+    priceListId: uuid("price_list_id").notNull().references(() => priceLists.id, { onDelete: "cascade" }),
+    planId: uuid("plan_id").notNull().references(() => plans.id),
+    pricePaise: integer("price_paise").notNull()
+  },
+  (table) => [primaryKey({ columns: [table.priceListId, table.planId] })]
+);
 var membershipFees = pgTable("membership_fees", {
   id: uuid("id").primaryKey().defaultRandom(),
   membershipId: uuid("membership_id").notNull().references(() => memberships.id),
@@ -6832,6 +6863,12 @@ var gymSettings = pgTable("gym_settings", {
   crowdMultiplier: numeric("crowd_multiplier", { precision: 3, scale: 2 }).notNull().default("1.00"),
   crowdFullMinutes: smallint("crowd_full_minutes").notNull().default(45),
   crowdGoneMinutes: smallint("crowd_gone_minutes").notNull().default(120),
+  /** The cardio add-on, a month, for any plan. */
+  cardioPaise: integer("cardio_paise").notNull().default(2e4),
+  // The gym's business UPI ID and the name UPI apps show, for members
+  // paying in the app (see the upi_self_pay migration).
+  upiId: text("upi_id"),
+  upiName: text("upi_name"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
 });
 var gymClosures = pgTable("gym_closures", {
@@ -7205,6 +7242,9 @@ async function loadFacts(tx, rows, canSeeFees, scope) {
 
 // src/payments/ledger.ts
 var dueSoonDays = 3;
+function isOpen(period) {
+  return period.status !== "skipped" && period.paidPaise < period.feePaise;
+}
 function periodSource(membership) {
   const periods = [];
   const dueOnFor = dueDates(membership);
@@ -7230,16 +7270,29 @@ function periodSource(membership) {
 function statusOf(period, today, horizon) {
   if (period.feePaise === 0) return "free";
   if (period.paidPaise >= period.feePaise) return "paid";
+  if (period.skipped) return "skipped";
   if (period.dueOn < today) return "overdue";
   if (period.dueOn <= horizon) return "due";
   return "upcoming";
 }
 function standingOf(periods, membership, today, horizon) {
-  const unpaid2 = (period) => period.feePaise > 0 && period.paidPaise < period.feePaise;
-  if (periods.some((p2) => unpaid2(p2) && p2.dueOn < today)) return "overdue";
-  if (periods.some((p2) => unpaid2(p2) && p2.dueOn <= horizon)) return "due";
+  if (periods.some((p2) => isOpen(p2) && p2.dueOn < today)) return "overdue";
+  if (periods.some((p2) => isOpen(p2) && p2.dueOn <= horizon)) return "due";
   if (feeOn(membership.fees, today) === 0) return "free";
   return "paid";
+}
+function markSkipped(periodAt, payments2) {
+  const latestStart = payments2.reduce(
+    (latest, payment) => Math.max(latest, payment.firstPeriod),
+    -1
+  );
+  for (let index = 0; index < latestStart; index++) {
+    const period = periodAt(index);
+    if (!period) break;
+    if (period.feePaise > 0 && period.paidPaise < period.feePaise) {
+      period.skipped = true;
+    }
+  }
 }
 function buildLedger(membership, payments2, today) {
   const periodAt = periodSource(membership);
@@ -7263,6 +7316,7 @@ function buildLedger(membership, payments2, today) {
       filled.set(payment.id, { first: span?.first ?? index, last: index });
     }
   }
+  markSkipped(periodAt, ordered);
   const horizon = addDays(today, dueSoonDays);
   const periods = [];
   for (let index = 0; ; index++) {
@@ -7271,7 +7325,7 @@ function buildLedger(membership, payments2, today) {
     periods.push({ ...period, status: statusOf(period, today, horizon) });
     if (period.dueOn > horizon && index > lastPaid) break;
   }
-  const owedPaise = periods.filter((period) => period.dueOn <= today).reduce((sum2, period) => sum2 + period.feePaise - period.paidPaise, 0);
+  const owedPaise = periods.filter((period) => period.dueOn <= today && isOpen(period)).reduce((sum2, period) => sum2 + period.feePaise - period.paidPaise, 0);
   const coverage = /* @__PURE__ */ new Map();
   for (const [id, span] of filled) {
     coverage.set(id, { first: periods[span.first], last: periods[span.last] });
@@ -7280,7 +7334,7 @@ function buildLedger(membership, payments2, today) {
     periods,
     owedPaise,
     creditMonths: undated.size,
-    nextUnpaid: periods.find((period) => period.paidPaise < period.feePaise) ?? null,
+    nextUnpaid: periods.find(isOpen) ?? null,
     standing: standingOf(periods, membership, today, horizon),
     coverage
   };
@@ -7516,7 +7570,7 @@ function stageOn(dueOn, today, mode) {
   return null;
 }
 function unpaid(period) {
-  return Math.max(period.feePaise - period.paidPaise, 0);
+  return isOpen(period) ? period.feePaise - period.paidPaise : 0;
 }
 function reminderFor(ledger, today, mode) {
   const open2 = ledger.periods.filter((period) => unpaid(period) > 0);

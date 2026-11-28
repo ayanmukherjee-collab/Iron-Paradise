@@ -3,7 +3,7 @@
 // month, computed from the ledger and never stored.
 import type { IsoDate } from "@/lib/dates";
 import type { Freeze } from "@/members/billing";
-import type { Ledger, PeriodStatus } from "@/payments/ledger";
+import { isOpen, type Ledger, type PeriodStatus } from "@/payments/ledger";
 
 /** "2026-11". */
 export type MonthKey = string;
@@ -33,6 +33,7 @@ const urgency: CellStatus[] = [
   "due",
   "upcoming",
   "paid",
+  "skipped",
   "free",
   "frozen",
   "none",
@@ -120,7 +121,7 @@ export function sheetRow(
     const status = urgency.find((candidate) =>
       due.some(({ period }) => period.status === candidate),
     )!;
-    const open = due.find(({ period }) => period.paidPaise < period.feePaise);
+    const open = due.find(({ period }) => isOpen(period));
     row[month] = {
       status,
       feePaise: due.reduce((sum, { period }) => sum + period.feePaise, 0),

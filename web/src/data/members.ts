@@ -200,6 +200,8 @@ export interface MemberRecord {
   phone: string;
   isActive: boolean;
   profileId: string | null;
+  /** An email staff set before anyone signed in with it. */
+  pendingEmail: string | null;
   reminderConsentAt: Date | null;
   remindersMuted: boolean;
   createdAt: Date;
@@ -257,7 +259,7 @@ export async function getMemberDetail(
     await Promise.all([
       table("members")
         .select(
-          "id, memberCode:member_code, fullName:full_name, phone, isActive:is_active, profileId:profile_id, reminderConsentAt:reminder_consent_at, remindersMuted:reminders_muted, createdAt:created_at, profiles!members_profile_id_fkey(email, role)",
+          "id, memberCode:member_code, fullName:full_name, phone, isActive:is_active, profileId:profile_id, pendingEmail:pending_email, reminderConsentAt:reminder_consent_at, remindersMuted:reminders_muted, createdAt:created_at, profiles!members_profile_id_fkey(email, role)",
         )
         .eq("id", memberId)
         .maybeSingle()
@@ -314,6 +316,7 @@ export async function getMemberDetail(
     phone: raw.phone as string,
     isActive: raw.isActive as boolean,
     profileId: raw.profileId as string | null,
+    pendingEmail: raw.pendingEmail as string | null,
     reminderConsentAt: date(raw.reminderConsentAt as string | null),
     remindersMuted: raw.remindersMuted as boolean,
     createdAt: date(raw.createdAt as string),
@@ -460,16 +463,31 @@ export async function listWaitingGuests(): Promise<
 
 /** Active members with no account yet: the ones a guest could be linked to. */
 export async function listUnclaimedMembers(): Promise<
-  { id: string; memberCode: string; fullName: string; phone: string }[]
+  {
+    id: string;
+    memberCode: string;
+    fullName: string;
+    phone: string;
+    createdAt: Date;
+  }[]
 > {
-  return allRows(() =>
+  const rows = (await allRows(() =>
     table("members")
-      .select("id, memberCode:member_code, fullName:full_name, phone")
+      .select(
+        "id, memberCode:member_code, fullName:full_name, phone, createdAt:created_at",
+      )
       .eq("is_active", true)
       .is("profile_id", null)
       .order("full_name")
       .order("id"),
-  );
+  )) as {
+    id: string;
+    memberCode: string;
+    fullName: string;
+    phone: string;
+    createdAt: string;
+  }[];
+  return rows.map((row) => ({ ...row, createdAt: date(row.createdAt) }));
 }
 
 export interface AuditEntry {
