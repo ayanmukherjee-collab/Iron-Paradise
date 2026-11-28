@@ -4,7 +4,7 @@ import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatPaise, paiseToInput } from "@/lib/money";
 import { correctPayment, voidPayment } from "@/payments/actions";
 import { PaymentFields } from "@/payments/components/payment-fields";
-import { methodLabels } from "@/payments/describe";
+import { methodLabels, skipText } from "@/payments/describe";
 import type { PaymentEntry } from "@/payments/queries";
 
 export function PaymentHistory({
@@ -31,6 +31,12 @@ export function PaymentHistory({
             · {formatDate(payment.paidOn)} · {methodLabels[payment.method]}
             {payment.covers && <> · {coverText(payment.covers)}</>}
           </div>
+          {payment.skips && !payment.void && (
+            <p className="text-sm">
+              Skipped {skipText(payment.skips)}, so{" "}
+              {payment.skips.months === 1 ? "it isn't" : "they aren't"} owed
+            </p>
+          )}
           <p className="text-sm text-muted">
             {payment.receiptNumber && <>Receipt {payment.receiptNumber} · </>}
             Recorded {formatDateTime(payment.recordedAt)}

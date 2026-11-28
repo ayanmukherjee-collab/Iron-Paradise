@@ -12,6 +12,13 @@
 // whatever the amount: the amount is a record of money received, for the
 // totals and charts, and never decides what is paid. So there are no part-
 // paid months, and nothing is ever worked out from a fee.
+//
+// A payment also settles every unpaid month before the one it starts from.
+// Staff pick where a payment starts, and starting it later skips the months
+// in between (owner's decision of 2026-11-28: a member back after months
+// away pays on from the month they return, and a month waived at the desk is
+// simply left behind). Skipped months owe nothing. It is worked out from the
+// payments, never stored, so voiding the payment brings the months back.
 import { addDays, type IsoDate } from "@/lib/dates";
 import {
   dueDates,
@@ -34,7 +41,8 @@ export interface LedgerPayment {
   createdAt: Date;
 }
 
-export type PeriodStatus = "paid" | "due" | "overdue" | "upcoming" | "free";
+export type PeriodStatus =
+  "paid" | "due" | "overdue" | "upcoming" | "free" | "skipped";
 
 export interface PeriodState {
   index: number;
@@ -43,6 +51,11 @@ export interface PeriodState {
   /** The fee when a payment covers this month, else 0. */
   paidPaise: number;
   status: PeriodStatus;
+}
+
+/** Still to be paid: not paid, not free, and not skipped by a payment. */
+export function isOpen(period: PeriodState): boolean {
+  return period.status !== "skipped" && period.paidPaise < period.feePaise;
 }
 
 /** A member's position as a whole, for lists, filters and reminders. */
@@ -82,6 +95,8 @@ interface Period {
   dueOn: IsoDate;
   feePaise: number;
   paidPaise: number;
+  /** Unpaid, but a payment starts after it (see the top of this file). */
+  skipped?: boolean;
 }
 
 /**
@@ -127,6 +142,7 @@ function statusOf(
 ): PeriodStatus {
   if (period.feePaise === 0) return "free";
   if (period.paidPaise >= period.feePaise) return "paid";
+  if (period.skipped) return "skipped";
   if (period.dueOn < today) return "overdue";
   if (period.dueOn <= horizon) return "due";
   return "upcoming";
@@ -138,12 +154,31 @@ function standingOf(
   today: IsoDate,
   horizon: IsoDate,
 ): Standing {
-  const unpaid = (period: PeriodState) =>
-    period.feePaise > 0 && period.paidPaise < period.feePaise;
-  if (periods.some((p) => unpaid(p) && p.dueOn < today)) return "overdue";
-  if (periods.some((p) => unpaid(p) && p.dueOn <= horizon)) return "due";
+  if (periods.some((p) => isOpen(p) && p.dueOn < today)) return "overdue";
+  if (periods.some((p) => isOpen(p) && p.dueOn <= horizon)) return "due";
   if (feeOn(membership.fees, today) === 0) return "free";
   return "paid";
+}
+
+/**
+ * Marks the unpaid months before the latest month a payment starts from
+ * (see the top of this file). Only months that can be dated are marked.
+ */
+function markSkipped(
+  periodAt: (index: number) => Period | null,
+  payments: LedgerPayment[],
+): void {
+  const latestStart = payments.reduce(
+    (latest, payment) => Math.max(latest, payment.firstPeriod),
+    -1,
+  );
+  for (let index = 0; index < latestStart; index++) {
+    const period = periodAt(index);
+    if (!period) break;
+    if (period.feePaise > 0 && period.paidPaise < period.feePaise) {
+      period.skipped = true;
+    }
+  }
 }
 
 /** Works out every period's fee, payments and status for one membership. */
@@ -177,6 +212,7 @@ export function buildLedger(
       filled.set(payment.id, { first: span?.first ?? index, last: index });
     }
   }
+  markSkipped(periodAt, ordered);
 
   const horizon = addDays(today, dueSoonDays);
   const periods: PeriodState[] = [];
@@ -188,7 +224,7 @@ export function buildLedger(
   }
 
   const owedPaise = periods
-    .filter((period) => period.dueOn <= today)
+    .filter((period) => period.dueOn <= today && isOpen(period))
     .reduce((sum, period) => sum + period.feePaise - period.paidPaise, 0);
 
   const coverage = new Map<string, Coverage>();
@@ -200,10 +236,33 @@ export function buildLedger(
     periods,
     owedPaise,
     creditMonths: undated.size,
-    nextUnpaid:
-      periods.find((period) => period.paidPaise < period.feePaise) ?? null,
+    nextUnpaid: periods.find(isOpen) ?? null,
     standing: standingOf(periods, membership, today, horizon),
     coverage,
+  };
+}
+
+export interface SkippedRun {
+  from: IsoDate;
+  to: IsoDate;
+  months: number;
+}
+
+/**
+ * The skipped months just before `index`, which the payment starting there
+ * left behind; null when the month before it isn't skipped.
+ */
+export function skippedBefore(
+  ledger: Ledger,
+  index: number,
+): SkippedRun | null {
+  let first = index;
+  while (first > 0 && ledger.periods[first - 1]?.status === "skipped") first--;
+  if (first === index) return null;
+  return {
+    from: ledger.periods[first].dueOn,
+    to: ledger.periods[index - 1].dueOn,
+    months: index - first,
   };
 }
 
@@ -230,8 +289,7 @@ export function nextDueFromLedger(
 export function reschedulablePeriod(ledger: Ledger, today: IsoDate): number {
   const open = ledger.periods.find(
     (period) =>
-      period.paidPaise < period.feePaise ||
-      (period.feePaise === 0 && period.dueOn >= today),
+      isOpen(period) || (period.feePaise === 0 && period.dueOn >= today),
   );
   return open?.index ?? (ledger.periods.at(-1)?.index ?? -1) + 1;
 }
@@ -248,9 +306,7 @@ export function payablePeriods(
   ahead = 12,
 ): PeriodState[] {
   const ledger = buildLedger(membership, payments, today);
-  const open = ledger.periods.filter(
-    (period) => period.paidPaise < period.feePaise,
-  );
+  const open = ledger.periods.filter(isOpen);
 
   const periodAt = periodSource(membership);
   const horizon = addDays(today, dueSoonDays);

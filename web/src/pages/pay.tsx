@@ -9,6 +9,7 @@ import { Field, inputClass } from "@/components/ui/field";
 import { formatDate, todayAtGym } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
 import { PaymentFields } from "@/payments/components/payment-fields";
+import { skipText } from "@/payments/describe";
 import { firstPaymentNextDue, nextDueAfter } from "@/payments/plan-quote";
 import { recordPayment } from "../actions/payments";
 import { listPlans, type Plan } from "../data/members";
@@ -74,6 +75,11 @@ function PaymentForm({
   const picked = plans.find((plan) => plan.id === planId) ?? null;
   const months = picked?.durationMonths ?? 0;
   const start = form.periods.find((p) => p.index === firstPeriod);
+  // Starting later than the oldest unpaid month skips the months before it
+  // (ledger.ts): say so before saving.
+  const skipping = form.firstPayment
+    ? []
+    : form.periods.filter((p) => p.index < firstPeriod);
   const nextDue = picked
     ? form.firstPayment
       ? firstPaymentNextDue(duesFrom || paidOn, months)
@@ -203,6 +209,17 @@ function PaymentForm({
                   </option>
                 ))}
               </select>
+              {skipping.length > 0 && (
+                <p className="mt-2 callout text-sm" aria-live="polite">
+                  Skips{" "}
+                  {skipText({
+                    from: skipping[0].dueOn,
+                    to: skipping[skipping.length - 1].dueOn,
+                    months: skipping.length,
+                  })}
+                  . {skipping.length === 1 ? "It won't" : "They won't"} be owed.
+                </p>
+              )}
             </Field>
           )}
           <PaymentFields today={today} onPaidOnChange={setPaidOn} />

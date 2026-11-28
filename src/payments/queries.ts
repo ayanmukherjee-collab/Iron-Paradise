@@ -26,8 +26,11 @@ import {
 } from "@/members/facts";
 import {
   buildLedger,
+  isOpen,
   payablePeriods,
   reschedulablePeriod,
+  skippedBefore,
+  type SkippedRun,
   type Ledger,
   type LedgerPayment,
   type MembershipWithFees,
@@ -307,8 +310,7 @@ export async function getPaymentSheet(
       const paid = lastPaid.get(member.id);
       const nextDue =
         currentLedger?.periods.find(
-          (period) =>
-            period.dueOn >= today && period.paidPaise < period.feePaise,
+          (period) => period.dueOn >= today && isOpen(period),
         )?.dueOn ?? null;
 
       return [
@@ -374,6 +376,8 @@ export interface PaymentEntry {
   void: { reason: string; voidedAt: Date } | null;
   /** Due dates this payment went towards; null when voided or credit only. */
   covers: { from: IsoDate; to: IsoDate } | null;
+  /** Unpaid months just before it that it skipped (ledger.ts). */
+  skips: SkippedRun | null;
 }
 
 export interface MemberPayments {
@@ -437,12 +441,14 @@ export async function getMemberPayments(
           ? dueDate(fact, reschedulablePeriod(ledger, today))
           : null,
       history: rows.map(({ membershipId, voidReason, voidedAt, ...row }) => {
-        const span = ledgers.get(membershipId)?.coverage.get(row.id);
+        const owner = ledgers.get(membershipId);
+        const span = owner?.coverage.get(row.id);
         return {
           ...row,
           void:
             voidReason && voidedAt ? { reason: voidReason, voidedAt } : null,
           covers: span ? { from: span.first.dueOn, to: span.last.dueOn } : null,
+          skips: span ? skippedBefore(owner!, span.first.index) : null,
         };
       }),
     };

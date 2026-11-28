@@ -3,8 +3,10 @@ import { todayAtGym, type IsoDate } from "@/lib/dates";
 import { activeFreeze, dueDate, feeOn } from "@/members/billing";
 import {
   buildLedger,
+  isOpen,
   payablePeriods,
   reschedulablePeriod,
+  skippedBefore,
 } from "@/payments/ledger";
 import type {
   LedgerExportRow,
@@ -96,7 +98,7 @@ export async function getPaymentSheet(months: MonthKey[]): Promise<SheetRow[]> {
     const paid = lastPaid.get(member.id);
     const nextDue =
       currentLedger?.periods.find(
-        (period) => period.dueOn >= today && period.paidPaise < period.feePaise,
+        (period) => period.dueOn >= today && isOpen(period),
       )?.dueOn ?? null;
 
     return [
@@ -187,7 +189,8 @@ export async function getMemberPayments(
           | null;
       }[]
     ).map(({ membershipId, profiles, payment_voids, recordedAt, ...row }) => {
-      const span = ledgers.get(membershipId)?.coverage.get(row.id);
+      const owner = ledgers.get(membershipId);
+      const span = owner?.coverage.get(row.id);
       const voided = Array.isArray(payment_voids)
         ? payment_voids[0]
         : payment_voids;
@@ -199,6 +202,7 @@ export async function getMemberPayments(
           ? { reason: voided.reason, voidedAt: date(voided.voided_at) }
           : null,
         covers: span ? { from: span.first.dueOn, to: span.last.dueOn } : null,
+        skips: span ? skippedBefore(owner!, span.first.index) : null,
       };
     }),
   };
