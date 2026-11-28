@@ -40,6 +40,37 @@ describe("the Drizzle schema matches the migrations", () => {
     expect(result.rows).toEqual([]);
   });
 
+  // Tables the web app reads together in one Data API request, like
+  // `members(full_name)` inside a select. The Data API only follows a
+  // foreign key joining the two tables directly; the RLS tests run plain SQL
+  // and never notice a missing one (the "To confirm" list once broke the
+  // staff Home that way). Add a pair here when a select embeds a new table.
+  it.each([
+    ["attendance", "members"],
+    ["attendance", "profiles"],
+    ["desk_displays", "profiles"],
+    ["members", "profiles"],
+    ["memberships", "members"],
+    ["memberships", "plans"],
+    ["notifications", "members"],
+    ["notifications", "profiles"],
+    ["payment_claims", "members"],
+    ["payments", "members"],
+    ["payments", "payment_voids"],
+    ["payments", "profiles"],
+    ["price_list_prices", "plans"],
+    ["price_lists", "price_list_prices"],
+  ])(
+    "joins %s and %s with a foreign key, as the Data API needs",
+    async (a, b) => {
+      const result = await t.client.query(
+        "select 1 from pg_constraint where contype = 'f' and ((conrelid = $1::regclass and confrelid = $2::regclass) or (conrelid = $2::regclass and confrelid = $1::regclass))",
+        [`public.${a}`, `public.${b}`],
+      );
+      expect(result.rows.length).toBeGreaterThan(0);
+    },
+  );
+
   it("lets anonymous visitors execute only the desk display's code", async () => {
     const result = await t.client.query<{ proname: string }>(
       "select proname from pg_proc where pronamespace = 'public'::regnamespace and has_function_privilege('anon', oid, 'execute')",
