@@ -31,7 +31,12 @@ const newMemberFields = {
 
 export const addMember = guardedAction({
   permission: "members.edit",
-  input: z.object(newMemberFields),
+  input: z.object({
+    ...newMemberFields,
+    // From NewMembershipFields: the fee already follows the list.
+    priceListId: optionalPlanId,
+    cardio: checkbox,
+  }),
   run: async (input) => {
     const memberId = await rpc<string>("add_member", {
       full_name: input.fullName,
@@ -41,6 +46,16 @@ export const addMember = guardedAction({
       fee_paise: input.fee,
       reminder_consent: input.reminderConsent,
     });
+    if (input.priceListId) {
+      await rpc("set_price_list", {
+        target_member: memberId,
+        price_list: input.priceListId,
+        cardio: input.cardio,
+        fee_paise: null,
+        effective_from: null,
+        note: null,
+      });
+    }
     return { redirectTo: `/app/members/${memberId}` };
   },
 });

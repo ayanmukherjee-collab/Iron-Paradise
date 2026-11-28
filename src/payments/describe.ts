@@ -2,7 +2,12 @@
 // cell, a badge and a spreadsheet all say the same thing.
 import { formatDate } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
-import type { Ledger, PeriodState, Standing } from "@/payments/ledger";
+import type {
+  Ledger,
+  PeriodState,
+  SkippedRun,
+  Standing,
+} from "@/payments/ledger";
 import type { CellStatus } from "@/payments/sheet";
 
 export const cellLabels: Record<CellStatus, string> = {
@@ -11,6 +16,7 @@ export const cellLabels: Record<CellStatus, string> = {
   overdue: "Overdue",
   upcoming: "Upcoming",
   free: "Free",
+  skipped: "Skipped",
   frozen: "Frozen",
   none: "",
 };
@@ -23,6 +29,13 @@ export const standingLabels: Record<Standing, string> = {
 };
 
 export const methodLabels = { cash: "Cash", upi: "UPI", other: "Other" };
+
+/** "12 Apr 2026 to 12 Aug 2026 (5 months)", or one date for one month. */
+export function skipText(skips: SkippedRun): string {
+  return skips.months === 1
+    ? formatDate(skips.from)
+    : `${formatDate(skips.from)} to ${formatDate(skips.to)} (${skips.months} months)`;
+}
 
 /** "12 Mar 2026 · ₹600", the month and its fee. */
 export function describePeriod(period: PeriodState): string {

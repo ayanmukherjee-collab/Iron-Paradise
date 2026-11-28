@@ -20,7 +20,7 @@ import {
   formatShortDate,
   todayAtGym,
 } from "@/lib/dates";
-import { formatPaise, paiseToInput } from "@/lib/money";
+import { formatPaise } from "@/lib/money";
 import { ClaimLinkPanel } from "@/members/components/claim-link-panel";
 import { NewMembershipFields } from "@/members/components/new-membership-fields";
 import { StatusBadge } from "@/members/components/status-badge";
@@ -30,7 +30,6 @@ import { standingLabels } from "@/payments/describe";
 import { markAttendance } from "../actions/attendance";
 import {
   changeDueDate,
-  changeFee,
   createClaimLink,
   deactivateMember,
   deleteMember,
@@ -49,6 +48,7 @@ import {
 } from "../data/members";
 import { getMemberPayments, type MemberPayments } from "../data/payments";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
+import { MemberPricingForm } from "./member-pricing";
 import { NotFound } from "./not-found";
 
 export function MemberPage() {
@@ -105,6 +105,8 @@ function MemberView({
   const inToday = detail.visits.some((visit) => visit.gymDate === today);
   const ledger = payments?.ledger ?? null;
   const owes = (ledger?.owedPaise ?? 0) > 0;
+  // A removed member can pay too: that payment makes them a member again.
+  const canPay = canRecord && (ledger !== null || !membership);
   const [actionsOpen, setActionsOpen] = useState(false);
 
   const actionTabs: Tab[] = [
@@ -118,7 +120,13 @@ function MemberView({
         ]
       : []),
     ...(canEditMembership && membership
-      ? [{ id: "fee", label: "Fee", content: <FeeForm detail={detail} /> }]
+      ? [
+          {
+            id: "fee",
+            label: "Fee",
+            content: <MemberPricingForm detail={detail} />,
+          },
+        ]
       : []),
     ...(canEditMembership && membership && payments
       ? [
@@ -261,9 +269,9 @@ function MemberView({
           </p>
         )}
 
-        {((canRecord && ledger) || showMarkIn) && (
+        {(canPay || showMarkIn) && (
           <div className="mt-4 flex gap-2">
-            {canRecord && ledger && (
+            {canPay && (
               <Link
                 href={`/app/members/${member.id}/pay`}
                 className="btn-dark flex-1 px-4 whitespace-nowrap sm:flex-none"
@@ -619,51 +627,6 @@ function Stat({
         </dd>
       )}
     </div>
-  );
-}
-
-function FeeForm({ detail }: { detail: MemberDetail }) {
-  const membership = detail.membership!;
-  return (
-    <>
-      <ActionForm
-        action={changeFee}
-        submitLabel="Change fee"
-        className="max-w-lg space-y-4"
-      >
-        <input type="hidden" name="memberId" value={detail.member.id} />
-        <input type="hidden" name="membershipId" value={membership.id} />
-        <Field label="New monthly fee (₹)">
-          <input
-            name="fee"
-            inputMode="decimal"
-            required
-            defaultValue={
-              membership.feePaise !== null
-                ? paiseToInput(membership.feePaise)
-                : ""
-            }
-            className={inputClass}
-          />
-        </Field>
-        <Field label="Reason (optional)">
-          <input name="note" maxLength={200} className={inputClass} />
-        </Field>
-      </ActionForm>
-      {membership.fees.length > 0 && (
-        <History title="Fee history">
-          {membership.fees.map((fee) => (
-            <li key={fee.createdAt.toISOString()}>
-              <strong>
-                {fee.feePaise === 0 ? "Free" : formatPaise(fee.feePaise)}
-              </strong>{" "}
-              from {formatDate(fee.effectiveFrom)}
-              {fee.note && <span className="text-muted"> · {fee.note}</span>}
-            </li>
-          ))}
-        </History>
-      )}
-    </>
   );
 }
 

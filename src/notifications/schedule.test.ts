@@ -108,6 +108,15 @@ describe("the staff WhatsApp queue", () => {
   it("offers nothing to a member who is paid up", () => {
     expect(remind("2026-05-01", paidTwoMonths, "staff")).toBeNull();
   });
+
+  it("leaves out months a later payment skipped", () => {
+    // Paid March and April, then the desk took July: May and June skipped.
+    expect(remind("2026-08-12", [pay(0, 2), pay(4)], "staff")).toMatchObject({
+      dueOn: "2026-08-12",
+      unpaidSince: "2026-08-12",
+      amountPaise: 60000,
+    });
+  });
 });
 
 describe("stageOn", () => {

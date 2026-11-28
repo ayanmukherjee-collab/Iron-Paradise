@@ -5,7 +5,12 @@
 // 3 days after. Each reminder is keyed by (period, stage) and logged, so a
 // payment stops the next one and nothing is sent twice.
 import { daysBetween, type IsoDate } from "@/lib/dates";
-import { dueSoonDays, type Ledger, type PeriodState } from "@/payments/ledger";
+import {
+  dueSoonDays,
+  isOpen,
+  type Ledger,
+  type PeriodState,
+} from "@/payments/ledger";
 
 export type ReminderStage = "due_soon" | "due_today" | "overdue";
 
@@ -52,7 +57,7 @@ export function stageOn(
 }
 
 function unpaid(period: PeriodState): number {
-  return Math.max(period.feePaise - period.paidPaise, 0);
+  return isOpen(period) ? period.feePaise - period.paidPaise : 0;
 }
 
 /**
