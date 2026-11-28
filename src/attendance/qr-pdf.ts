@@ -1,12 +1,25 @@
 // The printed check-in QR as a one-page A4 PDF, ready to stick at the desk.
-// Written by hand rather than with a PDF library to stay inside the Workers
-// bundle limit: the QR is drawn as filled squares (sharp at any print size)
-// and the text uses Helvetica, which every PDF reader has built in, so no
-// font is embedded. Text must stay plain ASCII for that reason.
+// Written by hand rather than with a PDF library to keep the phone's
+// download small: the QR, the logo and the frame are drawn as vector shapes
+// (sharp at any print size) and the text uses Helvetica, which every PDF
+// reader has built in, so no font is embedded. Text must stay plain ASCII
+// for that reason.
+//
+// The QR is encoded exactly as before (error correction M, 4-module quiet
+// zone), so a fresh sheet carries the same pattern as one already printed
+// for the same code. Only the layout around it may change.
 import { encode } from "uqr";
+import {
+  logoBowl,
+  logoDot,
+  logoHeight,
+  logoStem,
+  logoWidth,
+} from "@/components/brand/logo-shape";
 
 const pageWidth = 595.28; // A4 in points
 const pageHeight = 841.89;
+const centre = pageWidth / 2;
 
 // Advance widths (per 1000 units) for ASCII 32-126, from the standard AFM
 // metrics. Only used to centre lines, so small rounding doesn't matter.
@@ -31,19 +44,28 @@ const boldWidths = [
 
 type Font = "regular" | "bold";
 
-function textWidth(text: string, font: Font, size: number): number {
-  const widths = font === "bold" ? boldWidths : regularWidths;
-  let units = 0;
-  for (const char of text) {
-    const code = char.charCodeAt(0);
-    units += widths[code - 32] ?? 556;
-  }
-  return (units / 1000) * size;
+interface TextStyle {
+  font: Font;
+  size: number;
+  /** 0 is black, 1 is white. */
+  gray?: number;
+  /** Extra space after each letter, in points. */
+  tracking?: number;
 }
 
 /** Keeps only printable ASCII, so the built-in fonts can draw every character. */
 function ascii(text: string): string {
   return text.replace(/[^\x20-\x7e]/g, "");
+}
+
+function textWidth(text: string, { font, size, tracking = 0 }: TextStyle) {
+  const widths = font === "bold" ? boldWidths : regularWidths;
+  let units = 0;
+  for (const char of text) {
+    units += widths[char.charCodeAt(0) - 32] ?? 556;
+  }
+  // Tracking follows every letter; the last one's isn't seen.
+  return (units / 1000) * size + tracking * Math.max(text.length - 1, 0);
 }
 
 function pdfString(text: string): string {
@@ -52,16 +74,192 @@ function pdfString(text: string): string {
 
 const n = (value: number) => Number(value.toFixed(2)).toString();
 
-function centredText(
-  text: string,
-  font: Font,
-  size: number,
+/** One line of text centred on `x`, its baseline at `y`. */
+function textAt(text: string, style: TextStyle, x: number, y: number) {
+  const clean = ascii(text);
+  const left = x - textWidth(clean, style) / 2;
+  const name = style.font === "bold" ? "/F2" : "/F1";
+  // Tc outlives ET, so every line sets its own, 0 included.
+  const tracking = n(style.tracking ?? 0);
+  return `${n(style.gray ?? 0)} g BT ${name} ${style.size} Tf ${tracking} Tc ${n(left)} ${n(y)} Td ${pdfString(clean)} Tj ET\n`;
+}
+
+// Kappa: how far a cubic Bezier's handles reach to draw a quarter circle.
+const k = 0.5523;
+
+function circle(cx: number, cy: number, r: number): string {
+  const h = r * k;
+  return (
+    `${n(cx + r)} ${n(cy)} m ` +
+    `${n(cx + r)} ${n(cy + h)} ${n(cx + h)} ${n(cy + r)} ${n(cx)} ${n(cy + r)} c ` +
+    `${n(cx - h)} ${n(cy + r)} ${n(cx - r)} ${n(cy + h)} ${n(cx - r)} ${n(cy)} c ` +
+    `${n(cx - r)} ${n(cy - h)} ${n(cx - h)} ${n(cy - r)} ${n(cx)} ${n(cy - r)} c ` +
+    `${n(cx + h)} ${n(cy - r)} ${n(cx + r)} ${n(cy - h)} ${n(cx + r)} ${n(cy)} c h\n`
+  );
+}
+
+/**
+ * A rectangle from its bottom-left corner, with rounded corners. `top` and
+ * `bottom` set the radius of each pair, so a tab can be square on one side.
+ */
+function roundedRect(
+  x: number,
   y: number,
-  gray = 0,
+  width: number,
+  height: number,
+  { top, bottom }: { top: number; bottom: number },
 ): string {
-  const x = (pageWidth - textWidth(ascii(text), font, size)) / 2;
-  const name = font === "bold" ? "/F2" : "/F1";
-  return `${n(gray)} g BT ${name} ${size} Tf ${n(x)} ${n(y)} Td ${pdfString(text)} Tj ET\n`;
+  const right = x + width;
+  const upper = y + height;
+  return (
+    `${n(x + bottom)} ${n(y)} m ${n(right - bottom)} ${n(y)} l ` +
+    `${n(right - bottom + bottom * k)} ${n(y)} ${n(right)} ${n(y + bottom - bottom * k)} ${n(right)} ${n(y + bottom)} c ` +
+    `${n(right)} ${n(upper - top)} l ` +
+    `${n(right)} ${n(upper - top + top * k)} ${n(right - top + top * k)} ${n(upper)} ${n(right - top)} ${n(upper)} c ` +
+    `${n(x + top)} ${n(upper)} l ` +
+    `${n(x + top - top * k)} ${n(upper)} ${n(x)} ${n(upper - top + top * k)} ${n(x)} ${n(upper - top)} c ` +
+    `${n(x)} ${n(y + bottom)} l ` +
+    `${n(x)} ${n(y + bottom - bottom * k)} ${n(x + bottom - bottom * k)} ${n(y)} ${n(x + bottom)} ${n(y)} c h\n`
+  );
+}
+
+/**
+ * An SVG path (the commands the logo uses: M, L, H, V, C, S, Z, either case)
+ * as PDF path operators, each point passed through `place`.
+ */
+function svgPath(
+  d: string,
+  place: (x: number, y: number) => [number, number],
+): string {
+  const tokens = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)/g) ?? [];
+  let index = 0;
+  let command = "";
+  let x = 0;
+  let y = 0;
+  let startX = 0;
+  let startY = 0;
+  // The second handle of the last curve, mirrored by S.
+  let handle: [number, number] | null = null;
+  let out = "";
+  const next = () => Number(tokens[index++]);
+  const point = (px: number, py: number) => {
+    const [a, b] = place(px, py);
+    return `${n(a)} ${n(b)}`;
+  };
+
+  while (index < tokens.length) {
+    if (/[a-zA-Z]/.test(tokens[index])) command = tokens[index++];
+    const relative = command === command.toLowerCase();
+    const ox = relative ? x : 0;
+    const oy = relative ? y : 0;
+    switch (command.toLowerCase()) {
+      case "m": {
+        x = ox + next();
+        y = oy + next();
+        [startX, startY] = [x, y];
+        out += `${point(x, y)} m\n`;
+        // Further pairs after a move are lines.
+        command = relative ? "l" : "L";
+        handle = null;
+        break;
+      }
+      case "l": {
+        x = ox + next();
+        y = oy + next();
+        out += `${point(x, y)} l\n`;
+        handle = null;
+        break;
+      }
+      case "h": {
+        x = ox + next();
+        out += `${point(x, y)} l\n`;
+        handle = null;
+        break;
+      }
+      case "v": {
+        y = oy + next();
+        out += `${point(x, y)} l\n`;
+        handle = null;
+        break;
+      }
+      case "c":
+      case "s": {
+        let x1: number;
+        let y1: number;
+        if (command.toLowerCase() === "c") {
+          x1 = ox + next();
+          y1 = oy + next();
+        } else {
+          [x1, y1] = handle ? [2 * x - handle[0], 2 * y - handle[1]] : [x, y];
+        }
+        const x2 = ox + next();
+        const y2 = oy + next();
+        x = ox + next();
+        y = oy + next();
+        out += `${point(x1, y1)} ${point(x2, y2)} ${point(x, y)} c\n`;
+        handle = [x2, y2];
+        break;
+      }
+      case "z": {
+        out += "h\n";
+        [x, y] = [startX, startY];
+        handle = null;
+        break;
+      }
+      default:
+        throw new Error(`Unsupported path command ${command}`);
+    }
+  }
+  return out;
+}
+
+/** The logo, `height` tall, its top centre at (x, top). */
+function logo(x: number, top: number, height: number): string {
+  const scale = height / logoHeight;
+  const left = x - (logoWidth * scale) / 2;
+  const place = (px: number, py: number): [number, number] => [
+    left + px * scale,
+    top - py * scale,
+  ];
+  const [stemX, stemTop] = place(logoStem.x, logoStem.y);
+  const stemWidth = logoStem.width * scale;
+  const stemHeight = logoStem.height * scale;
+  const radius = logoStem.radius * scale;
+  const [dotX, dotY] = place(logoDot.cx, logoDot.cy);
+  return (
+    roundedRect(stemX, stemTop - stemHeight, stemWidth, stemHeight, {
+      top: radius,
+      bottom: radius,
+    }) +
+    circle(dotX, dotY, logoDot.r * scale) +
+    svgPath(logoBowl, place) +
+    "f\n"
+  );
+}
+
+/**
+ * Halftone dots fanning out from a page corner, shrinking with distance, in
+ * the comic style of the gym's art. `toward` points into the page.
+ */
+function halftone(
+  [cornerX, cornerY]: [number, number],
+  [towardX, towardY]: [number, number],
+  reach: number,
+): string {
+  const spacing = 12;
+  const largest = 5;
+  let out = "";
+  for (let row = 0; row * spacing <= reach; row += 1) {
+    for (let column = 0; column * spacing <= reach; column += 1) {
+      // Every other row shifts half a step, like a print screen.
+      const dx = column * spacing + (row % 2 ? spacing / 2 : 0);
+      const dy = row * spacing;
+      const r = largest * (1 - Math.hypot(dx, dy) / reach);
+      if (r < 0.7) continue;
+      out += circle(cornerX + towardX * dx, cornerY + towardY * dy, r);
+    }
+  }
+  return out;
 }
 
 export interface PrintedQrSheet {
@@ -74,31 +272,81 @@ export interface PrintedQrSheet {
 
 /** The PDF file's bytes. */
 export function printedQrPdf(sheet: PrintedQrSheet): Uint8Array {
-  // A black band with the gym's name across the top.
-  let content = `0 g 0 ${n(pageHeight - 96)} ${n(pageWidth)} 96 re f\n`;
-  content += centredText(
+  // Distances from the top of the page, turned into PDF's bottom-up y.
+  const fromTop = (distance: number) => pageHeight - distance;
+  let content = "";
+
+  // Halftone in the top corners, either side of the logo and clear of the
+  // text and the QR.
+  content += `0 g\n`;
+  content += halftone([0, pageHeight], [1, -1], 150);
+  content += halftone([pageWidth, pageHeight], [-1, -1], 150);
+  content += `f\n`;
+
+  // The gym's mark and name.
+  content += `0 g\n${logo(centre, fromTop(52), 46)}`;
+  content += textAt(
     sheet.gymName.toUpperCase(),
-    "bold",
-    22,
-    pageHeight - 58,
-    1,
+    { font: "bold", size: 14, tracking: 4 },
+    centre,
+    fromTop(124),
   );
 
-  content += centredText("Check in here", "bold", 44, pageHeight - 170);
-  content += centredText(
+  content += textAt(
+    "Check in here",
+    { font: "bold", size: 50 },
+    centre,
+    fromTop(190),
+  );
+  content += textAt(
     "Scan this code with the app every time you train.",
-    "regular",
-    15,
-    pageHeight - 200,
-    0.35,
+    { font: "regular", size: 14, gray: 0.35 },
+    centre,
+    fromTop(218),
   );
 
-  // The QR, centred, with its quiet zone built into the module grid.
+  // The QR in a thick rounded frame, its quiet zone inside the white.
   const { data, size } = encode(sheet.url, { ecc: "M", border: 4 });
-  const qrSide = 380;
+  const qrSide = 320;
+  const frame = 12;
+  const outer = qrSide + frame * 2;
+  const frameLeft = centre - outer / 2;
+  const frameBottom = fromTop(250) - outer;
+  content += `0 g\n`;
+  content += roundedRect(frameLeft, frameBottom, outer, outer, {
+    top: 26,
+    bottom: 26,
+  });
+  content += roundedRect(
+    frameLeft + frame,
+    frameBottom + frame,
+    qrSide,
+    qrSide,
+    { top: 14, bottom: 14 },
+  );
+  content += `f*\n`;
+
+  // A tab under the frame, joined to it, naming what to scan with.
+  const tabWidth = 236;
+  const tabHeight = 40;
+  content += roundedRect(
+    centre - tabWidth / 2,
+    frameBottom - tabHeight,
+    tabWidth,
+    tabHeight + frame,
+    { top: 0, bottom: 14 },
+  );
+  content += `f\n`;
+  content += textAt(
+    "SCAN WITH THE APP",
+    { font: "bold", size: 13, gray: 1, tracking: 2 },
+    centre,
+    frameBottom - tabHeight + 15,
+  );
+
   const cell = qrSide / size;
-  const left = (pageWidth - qrSide) / 2;
-  const top = pageHeight - 230;
+  const qrLeft = frameLeft + frame;
+  const qrTop = frameBottom + frame + qrSide;
   content += `0 g\n`;
   data.forEach((row, y) => {
     // Runs of dark modules become one rectangle each, keeping the file small.
@@ -110,33 +358,44 @@ export function printedQrPdf(sheet: PrintedQrSheet): Uint8Array {
       }
       const start = x;
       while (x < size && row[x]) x += 1;
-      content += `${n(left + start * cell)} ${n(top - (y + 1) * cell)} ${n((x - start) * cell)} ${n(cell)} re\n`;
+      content += `${n(qrLeft + start * cell)} ${n(qrTop - (y + 1) * cell)} ${n((x - start) * cell)} ${n(cell)} re\n`;
     }
   });
   content += `f\n`;
-  // A hairline frame so the sheet can be trimmed straight.
-  content += `0.8 G 1 w ${n(left)} ${n(top - qrSide)} ${n(qrSide)} ${n(qrSide)} re S\n`;
 
-  const stepsTop = top - qrSide - 52;
-  content += centredText(
-    "1. Open the app    2. Tap Check in    3. Scan this code",
-    "bold",
-    16,
-    stepsTop,
-  );
-  content += centredText(
+  // Three steps, numbered in circles joined by a hairline.
+  const stepsY = frameBottom - tabHeight - 52;
+  const gap = 168;
+  const steps = ["Open the app", "Tap Check in", "Scan this code"];
+  const radius = 15;
+  content += `0.8 G 1 w ${n(centre - gap + radius + 8)} ${n(stepsY)} m ${n(centre - radius - 8)} ${n(stepsY)} l S\n`;
+  content += `${n(centre + radius + 8)} ${n(stepsY)} m ${n(centre + gap - radius - 8)} ${n(stepsY)} l S\n`;
+  steps.forEach((label, index) => {
+    const x = centre + (index - 1) * gap;
+    content += `0 g\n${circle(x, stepsY, radius)}f\n`;
+    content += textAt(
+      String(index + 1),
+      { font: "bold", size: 15, gray: 1 },
+      x,
+      stepsY - 5.3,
+    );
+    content += textAt(label, { font: "bold", size: 14 }, x, stepsY - 38);
+  });
+
+  content += textAt(
     "No app yet? Ask at the front desk and we will mark you in.",
-    "regular",
-    12,
-    stepsTop - 26,
-    0.35,
+    { font: "regular", size: 12, gray: 0.35 },
+    centre,
+    stepsY - 70,
   );
-  content += centredText(
+
+  // A hairline and the small print, so an old sheet is easy to spot.
+  content += `0.85 G 0.75 w 56 52 m ${n(pageWidth - 56)} 52 l S\n`;
+  content += textAt(
     `Sheet made ${sheet.madeOn}. If check-in says the code is wrong, ask for a new sheet.`,
-    "regular",
-    9,
-    40,
-    0.55,
+    { font: "regular", size: 9, gray: 0.5 },
+    centre,
+    34,
   );
 
   const objects = [
