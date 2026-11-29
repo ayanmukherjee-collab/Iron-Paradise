@@ -158,10 +158,19 @@ export function MemberNav({
                   markTapped(event, checkIn.href);
                 }}
                 aria-current={checkInActive ? "page" : undefined}
-                aria-label={checkIn.label}
-                className={`-mt-9 flex size-[4.25rem] items-center justify-center rounded-full shadow-float ring-[5px] ring-canvas transition-transform duration-150 active:scale-95 ${checkInActive ? "bg-blaze text-white" : "bg-white text-ink"}`}
+                className="group relative -top-1.5 flex flex-col items-center gap-0.5"
               >
-                <NavIconSvg icon="qr" className="size-7" />
+                <span
+                  className={`-mt-9 flex size-[4.25rem] items-center justify-center rounded-full shadow-float ring-[5px] ring-canvas transition-transform duration-150 group-active:scale-95 ${checkInActive ? "bg-blaze text-white" : "bg-white text-ink"}`}
+                >
+                  <NavIconSvg icon="qr" className="size-7" />
+                </span>
+                {/* Named like Home and Account, not only by its icon. */}
+                <span
+                  className={`text-[0.7rem] font-medium ${checkInActive ? "text-white" : "text-white/55"}`}
+                >
+                  {checkIn.label}
+                </span>
               </Link>
             )}
           </li>

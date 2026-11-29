@@ -6,7 +6,7 @@ import { ContactLines, LegalPage } from "@/legal/legal-page";
 // services it runs on. Update this page when either changes.
 export function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="17 November 2026">
+    <LegalPage title="Privacy policy" updated="29 November 2026">
       <section>
         <p>
           {gym.fullName} (&ldquo;we&rdquo;) runs this website and the member app
@@ -32,8 +32,11 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Payments:</strong> the amount, the date, the receipt number
-            and who recorded it. We do not take card or bank details; you pay at
-            the front desk.
+            and who recorded it. You pay at the front desk or by UPI from the
+            app. If you pay by UPI, the app records your &ldquo;I&apos;ve
+            paid&rdquo; claim (the amount, the months and any UPI reference you
+            enter) for staff to confirm. We do not take or store card or bank
+            details.
           </li>
           <li>
             <strong>Attendance:</strong> the date and time each time you check

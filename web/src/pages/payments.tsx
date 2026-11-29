@@ -1,4 +1,5 @@
 // Mirrors src/app/app/payments/page.tsx.
+import { useMemo } from "react";
 import { todayAtGym } from "@/lib/dates";
 import { ExportMenu } from "@/payments/components/export-menu";
 import {
@@ -28,7 +29,18 @@ export function PaymentsPage() {
     [canConfirm],
     "payments",
   );
-  return <Loaded state={state}>{(data) => <PaymentsView {...data} />}</Loaded>;
+  return (
+    <section>
+      {/* Outside Loaded, so the header stays put while the list loads. */}
+      <header className="page-header flex items-center justify-between gap-3">
+        <h1 className="page-title">Payments</h1>
+        <ExportMenu />
+      </header>
+      <div className="max-w-3xl">
+        <Loaded state={state}>{(data) => <PaymentsView {...data} />}</Loaded>
+      </div>
+    </section>
+  );
 }
 
 function PaymentsView({
@@ -39,6 +51,10 @@ function PaymentsView({
   claims: PendingClaim[];
 }) {
   const today = todayAtGym();
+  const waiting = useMemo(
+    () => new Set(claims.map((claim) => claim.memberId)),
+    [claims],
+  );
   const thisMonth = today.slice(0, 7);
   // ₹0 members are left out of payments altogether.
   const rows = allRows.filter((row) => row.feePaise !== 0);
@@ -48,8 +64,6 @@ function PaymentsView({
   const figures: MoneyFigures = {
     outstandingPaise: billed.reduce((sum, row) => sum + row.owedPaise, 0),
     owing: billed.filter((row) => row.owedPaise > 0).length,
-    paying: billed.filter((row) => row.standing && row.standing !== "free")
-      .length,
     overdue: billed.filter((row) => row.standing === "overdue").length,
     collectedPaise: allRows.reduce(
       (sum, row) => sum + row.paidThisMonthPaise,
@@ -58,25 +72,22 @@ function PaymentsView({
   };
 
   return (
-    <section>
-      <header className="page-header flex items-center justify-between gap-3">
-        <h1 className="page-title">Payments</h1>
-        <ExportMenu />
-      </header>
-
+    <>
       <ClaimsQueue claims={claims} />
 
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 [&>*:first-child]:col-span-2 lg:[&>*:first-child]:col-span-1">
+      {/* No Overdue tile: the Overdue chip below counts and filters them. */}
+      <div className="mt-5 grid grid-cols-2 gap-4">
         <MoneyCards
           figures={figures}
           monthLabel={shortMonth(thisMonth)}
           links={false}
+          showOverdue={false}
         />
       </div>
 
       <div className="mt-4">
-        <PaymentSheet rows={rows} today={today} />
+        <PaymentSheet rows={rows} today={today} claimMemberIds={waiting} />
       </div>
-    </section>
+    </>
   );
 }

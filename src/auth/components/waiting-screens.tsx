@@ -6,30 +6,18 @@ import { signOut } from "@/auth/sign-in-actions";
 import { LogoMark } from "@/components/brand/logo-mark";
 import { NavIconSvg } from "@/components/nav/nav-icons";
 import Link from "@/components/ui/link";
-import { Dial, iconButton } from "@/components/ui/viz";
+import { Dial } from "@/components/ui/viz";
 
 /**
- * The frame for screens shown with no navigation: the brand on top, a way
- * out, and the content centred in what's left.
+ * The frame for screens shown with no navigation: the brand on top and the
+ * content centred in what's left. Each screen ends with a labelled way out.
  */
 function StandaloneScreen({ children }: { children: ReactNode }) {
   return (
     <>
-      <header className="flex items-center justify-between gap-3">
-        <span className="flex items-center gap-2.5">
-          <LogoMark className="h-7 w-auto" />
-          <span className="display text-xl leading-none">Iron Paradise</span>
-        </span>
-        <form action={signOut}>
-          <button
-            type="submit"
-            aria-label="Sign out"
-            title="Sign out"
-            className={`${iconButton} bg-white/70 text-muted ring-1 ring-line hover:bg-white hover:text-ink`}
-          >
-            <NavIconSvg icon="signOut" className="size-5" />
-          </button>
-        </form>
+      <header className="flex min-h-11 items-center gap-2.5">
+        <LogoMark className="h-7 w-auto" />
+        <span className="display text-xl leading-none">Iron Paradise</span>
       </header>
       <div className="flex flex-1 flex-col justify-center gap-3 py-8">
         {children}
@@ -46,12 +34,18 @@ export function AccountSwitchedOff() {
           <NavIconSvg icon="power" className="size-9" />
         </span>
         <h1 className="mt-6 text-2xl font-semibold tracking-tight">
-          Switched off
+          This account is turned off
         </h1>
         <p className="mt-2 text-sm text-white/60">
-          Talk to the owner at the gym.
+          Ask at the front desk if you think this is a mistake.
         </p>
       </section>
+      {/* Signed in with the wrong account? A plain way out. */}
+      <form action={signOut}>
+        <button type="submit" className="btn-chip min-h-12 w-full">
+          Sign out
+        </button>
+      </form>
     </StandaloneScreen>
   );
 }
@@ -87,7 +81,7 @@ export function WaitingForGym({ email }: { email: string | null }) {
           Nearly there
         </h1>
         <p className="mt-2 text-sm text-white/60">
-          The gym links this account to your membership.
+          Ask the front desk to link this account to your membership.
         </p>
 
         <ol className="mt-7 grid w-full grid-cols-3 gap-2">
@@ -116,36 +110,41 @@ export function WaitingForGym({ email }: { email: string | null }) {
         </ol>
       </section>
 
-      {email && (
-        <section className="flex items-center gap-4 card p-5">
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-tile bg-canvas">
-            <NavIconSvg icon="user" className="size-6" />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-xs text-muted">Show at the desk</span>
+      {/* Information, not buttons: no icon tiles, nothing that looks tappable. */}
+      <ul className="list-card">
+        {email && (
+          <li className="list-row py-4">
+            <span className="block text-sm text-muted">
+              Show this at the front desk
+            </span>
             <strong className="block text-lg font-semibold break-all">
               {email}
             </strong>
+          </li>
+        )}
+        <li className="list-row py-4">
+          <span className="block font-medium">
+            Or tap the link the gym sends you
           </span>
-        </section>
-      )}
-
-      <section className="flex items-center gap-4 card p-5">
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-tile bg-canvas">
-          <NavIconSvg icon="link" className="size-6" />
-        </span>
-        <span className="min-w-0">
-          <span className="block text-xs text-muted">Or</span>
-          <strong className="block text-lg font-semibold">
-            Open the WhatsApp link
-          </strong>
-        </span>
-      </section>
+          <span className="block text-sm text-muted">
+            It comes on WhatsApp and links this account to your membership.
+          </span>
+        </li>
+      </ul>
 
       <Link href="/app" className="mt-2 btn-dark w-full">
         <NavIconSvg icon="refresh" className="size-[1.1rem]" />
         Check again
       </Link>
+      {/* Signed in with the wrong Google account (family phones). */}
+      <form action={signOut}>
+        <button
+          type="submit"
+          className="mt-1 min-h-11 w-full text-sm font-medium text-muted underline underline-offset-4 hover:text-ink"
+        >
+          Use a different Google account
+        </button>
+      </form>
     </StandaloneScreen>
   );
 }

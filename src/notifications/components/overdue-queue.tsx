@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { WhatsAppButton } from "@/notifications/components/whatsapp-button";
 
@@ -13,26 +13,39 @@ export interface QueueEntry {
 }
 
 /**
- * "Remind all overdue" (brief §4.6). Browsers open one WhatsApp chat per
+ * "WhatsApp all overdue" (brief §4.6). Browsers open one WhatsApp chat per
  * tap, so this steps through the list: send, and the next one comes up.
  * The list is fixed when the run starts; the page refreshing behind it as
- * each send is logged doesn't move anyone's place.
+ * each send is logged doesn't move anyone's place. `onRunningChange` lets
+ * the page put its own list aside while a run is open.
  */
-export function OverdueQueue({ entries }: { entries: QueueEntry[] }) {
+export function OverdueQueue({
+  entries,
+  onRunningChange,
+}: {
+  entries: QueueEntry[];
+  onRunningChange?: (running: boolean) => void;
+}) {
   const [queue, setQueue] = useState<QueueEntry[] | null>(null);
   const [position, setPosition] = useState(0);
+  const running = queue !== null;
+
+  useEffect(() => {
+    onRunningChange?.(running);
+  }, [running, onRunningChange]);
 
   if (!queue) {
     if (entries.length === 0) return null;
     return (
       <Button
+        variant="outline-dark"
         className="w-full sm:w-auto"
         onClick={() => {
           setQueue(entries);
           setPosition(0);
         }}
       >
-        Remind all overdue · {entries.length}
+        WhatsApp all overdue · {entries.length}
       </Button>
     );
   }
@@ -44,7 +57,11 @@ export function OverdueQueue({ entries }: { entries: QueueEntry[] }) {
     return (
       <div className="card p-5">
         <p className="text-lg font-semibold">All done</p>
-        <Button variant="outline-dark" className="mt-4" onClick={stop}>
+        <Button
+          variant="outline-dark"
+          className="mt-4 w-full sm:w-auto"
+          onClick={stop}
+        >
           Close
         </Button>
       </div>
@@ -58,18 +75,17 @@ export function OverdueQueue({ entries }: { entries: QueueEntry[] }) {
         {position + 1} of {queue.length}
       </p>
       <p className="mt-2 section-title">{current.fullName}</p>
-      <p className="text-muted">
-        <span className="font-mono">{current.memberCode}</span> ·{" "}
-        {current.summary}
-      </p>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <WhatsAppButton
-          key={current.membershipId}
-          href={current.whatsAppLink}
-          membershipId={current.membershipId}
-          label="Open WhatsApp"
-          onSent={next}
-        />
+      <p className="text-muted">{current.summary}</p>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:max-w-md">
+        <div className="col-span-2 [&_a]:w-full [&>span]:flex">
+          <WhatsAppButton
+            key={current.membershipId}
+            href={current.whatsAppLink}
+            membershipId={current.membershipId}
+            label="Open WhatsApp"
+            onSent={next}
+          />
+        </div>
         <Button variant="outline-dark" onClick={next}>
           Skip
         </Button>

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { NavIconSvg } from "@/components/nav/nav-icons";
 import { currentRefreshVersion, useRefreshKey } from "./refresh";
 
 type LoadState<T> =
@@ -105,9 +106,17 @@ export function Loaded<T>({
   }
   if (state.status === "error") {
     return (
-      <p role="alert" className="callout">
-        Couldn&apos;t load this. Check your connection and try again.
-      </p>
+      <div role="alert" className="callout">
+        <p>Couldn&apos;t load this. Check your connection and try again.</p>
+        <button
+          type="button"
+          onClick={() => location.reload()}
+          className="mt-3 btn-chip"
+        >
+          <NavIconSvg icon="refresh" className="size-4" />
+          Try again
+        </button>
+      </div>
     );
   }
   return children(state.data);

@@ -3,12 +3,18 @@ import { useEffect } from "react";
 import { useParams } from "react-router";
 import { DeskScreen, type DeskCode } from "@/attendance/components/desk-screen";
 import { LogoMark } from "@/components/brand/logo-mark";
+import { Button } from "@/components/ui/button";
 import Link from "@/components/ui/link";
 import { ClaimForm } from "@/members/components/claim-form";
 import { useViewerState } from "../auth/viewer";
 import { Refusal } from "../data/action";
 import { getDeskCode } from "../data/attendance";
 import { useTitle } from "../data/use-load";
+import { supabase } from "../lib/supabase";
+
+/** The claim page's one button look, on every step. */
+const claimButton =
+  "mt-8 inline-flex min-h-12 w-full max-w-sm items-center justify-center rounded-control bg-white px-6 text-sm font-semibold text-ink transition-colors hover:bg-mist";
 
 /** Keeps a secret link out of Referer headers while the page is open. */
 function useNoReferrer() {
@@ -47,7 +53,7 @@ export function ClaimPage() {
           </p>
           <Link
             href={`/sign-in?next=${encodeURIComponent(returnTo)}`}
-            className="mt-8 inline-flex min-h-12 items-center bg-white px-6 text-sm font-bold tracking-[0.08em] text-ink uppercase hover:bg-mist"
+            className={claimButton}
           >
             Sign in to continue
           </Link>
@@ -58,10 +64,7 @@ export function ClaimPage() {
             This account is already set up. If the link was meant for someone
             else, pass it on.
           </p>
-          <Link
-            href="/app"
-            className="mt-8 font-semibold underline underline-offset-4"
-          >
+          <Link href="/app" className={claimButton}>
             Go to the app
           </Link>
         </>
@@ -73,6 +76,20 @@ export function ClaimPage() {
             Connect this account to your gym membership?
           </p>
           <ClaimForm token={token} />
+          {/* A shared family phone may be signed in as someone else. */}
+          <button
+            type="button"
+            onClick={async () => {
+              // The usual sign-out, then back to this link once signed in.
+              await supabase.auth.signOut();
+              window.location.assign(
+                `/sign-in?next=${encodeURIComponent(returnTo)}`,
+              );
+            }}
+            className="mt-4 min-h-11 text-sm text-mist underline underline-offset-4 hover:text-white"
+          >
+            Use a different Google account
+          </button>
         </>
       )}
     </main>
@@ -99,19 +116,23 @@ export function DeskPage() {
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-8 bg-charcoal px-4 py-8 text-white">
-      <div className="flex items-center gap-4">
-        <LogoMark className="h-12 w-auto" />
-        <p className="display text-4xl">Scan to check in</p>
-      </div>
+      <LogoMark className="h-12 w-auto sm:h-16" />
       <DeskScreen
         token={token}
         origin={window.location.origin}
         loadCode={loadDeskCode}
+        title={
+          <h1 className="text-center display text-4xl sm:text-6xl">
+            Scan to check in
+          </h1>
+        }
+        hint={
+          <p className="max-w-md text-center text-lg text-mist sm:max-w-xl sm:text-2xl">
+            Open the Iron Paradise app, tap the round QR button, and point your
+            camera here.
+          </p>
+        }
       />
-      <p className="max-w-md text-center text-lg text-mist">
-        Open the Iron Paradise app, tap <strong>Check in</strong>, and point
-        your camera here.
-      </p>
     </main>
   );
 }
@@ -127,6 +148,14 @@ export function OfflinePage() {
         This phone is offline. Get back on Wi-Fi or mobile data and the app
         picks up where you left off.
       </p>
+      {/* This page doesn't reload by itself once the signal is back. */}
+      <Button
+        variant="light"
+        className="mt-8 w-full max-w-sm"
+        onClick={() => window.location.reload()}
+      >
+        Try again
+      </Button>
     </main>
   );
 }

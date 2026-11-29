@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { checkInUrl } from "@/attendance/code";
 import { QrCode } from "@/members/components/qr-code";
 
@@ -30,9 +30,15 @@ export function DeskScreen({
   token,
   origin,
   loadCode = fetchDeskCode,
+  title,
+  hint,
 }: {
   token: string;
   origin: string;
+  /** Shown above the QR, only while a code is on screen. */
+  title?: ReactNode;
+  /** Shown under the QR, only while a code is on screen. */
+  hint?: ReactNode;
   /** Where the next code comes from; the static app asks the database. */
   loadCode?: (token: string) => Promise<DeskCode>;
 }) {
@@ -102,27 +108,41 @@ export function DeskScreen({
   }, []);
 
   if (shown.kind === "off") {
-    return <p className="max-w-md text-center text-2xl">{shown.message}</p>;
+    return (
+      <div className="flex flex-col items-center">
+        <h1 className="text-center display text-4xl sm:text-6xl">
+          Desk link switched off
+        </h1>
+        <p className="mt-4 max-w-md text-center text-xl text-mist sm:text-2xl">
+          {shown.message}
+        </p>
+      </div>
+    );
   }
   if (shown.kind === "offline") {
     return (
-      <p role="status" className="max-w-md text-center text-2xl">
-        No connection. Trying again… Members can be marked in by staff
-        meanwhile.
-      </p>
+      <div role="status" className="flex flex-col items-center">
+        <h1 className="text-center display text-4xl sm:text-6xl">
+          No connection
+        </h1>
+        <p className="mt-4 max-w-md text-center text-xl text-mist sm:text-2xl">
+          Trying again… Staff can mark members in meanwhile.
+        </p>
+      </div>
     );
   }
   if (shown.kind === "loading") {
     return (
-      <p role="status" className="text-2xl">
+      <span role="status" className="sr-only">
         Loading…
-      </p>
+      </span>
     );
   }
 
   const secondsLeft = Math.max(0, Math.ceil((shown.until - now) / 1000));
   return (
-    <div className="flex w-full max-w-lg flex-col items-center gap-6">
+    <div className="flex w-full max-w-lg flex-col items-center gap-6 sm:max-w-2xl">
+      {title}
       <QrCode
         value={checkInUrl(shown.code, origin)}
         label="Check-in QR code. Scan it with the Iron Paradise app."
@@ -131,9 +151,10 @@ export function DeskScreen({
       <div className="h-2 w-full max-w-[min(80vw,70vh)] bg-ash">
         <div
           className="h-full bg-white transition-[width] duration-1000 ease-linear"
-          style={{ width: `${(secondsLeft / 30) * 100}%` }}
+          style={{ width: `${Math.min(1, secondsLeft / 30) * 100}%` }}
         />
       </div>
+      {hint}
     </div>
   );
 }

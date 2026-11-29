@@ -73,10 +73,16 @@ function toSaved(subscription: PushSubscription) {
 export function PushToggle({
   vapidPublicKey,
   compact = false,
+  label,
 }: {
   vapidPublicKey: string;
   /** One row with a switch, for a small card. */
   compact?: boolean;
+  /**
+   * With `compact`, for a list row: this label at the row's text size, and
+   * full-size tap targets. Without it, the small card's "Notifications".
+   */
+  label?: string;
 }) {
   const [state, setState] = useState<State>("checking");
   const [busy, setBusy] = useState(false);
@@ -184,12 +190,17 @@ export function PushToggle({
 
   if (compact) {
     const on = state === "on";
+    // In a list row the switch gets a 48 px hit area (invisible) and the
+    // test button 44 px, with room between them so the two don't overlap.
+    const row = label !== undefined;
     return (
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-sm font-medium">Notifications</span>
+          <span className={row ? "font-medium" : "text-sm font-medium"}>
+            {label ?? "Notifications"}
+          </span>
           {!explanations[state] && (
-            <span className="flex items-center gap-2">
+            <span className={`flex items-center ${row ? "gap-3" : "gap-2"}`}>
               {on && (
                 <button
                   type="button"
@@ -197,7 +208,7 @@ export function PushToggle({
                   onClick={sendTest}
                   aria-label="Send a test notification"
                   title="Send a test"
-                  className="flex size-9 items-center justify-center rounded-control bg-canvas transition-colors hover:bg-ink hover:text-white disabled:opacity-50"
+                  className={`flex items-center justify-center rounded-control bg-canvas transition-colors hover:bg-ink hover:text-white disabled:opacity-50 ${row ? "size-11" : "size-9"}`}
                 >
                   <NavIconSvg icon="arrow" className="size-4" />
                 </button>
@@ -209,7 +220,7 @@ export function PushToggle({
                 aria-label="Notifications on this phone"
                 disabled={busy}
                 onClick={on ? turnOff : turnOn}
-                className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${on ? "bg-ink" : "bg-ink/15"}`}
+                className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${on ? "bg-ink" : "bg-ink/15"} ${row ? "after:absolute after:-inset-2.5 after:content-['']" : ""}`}
               >
                 <span
                   className={`absolute top-1 left-1 size-5 rounded-full bg-white shadow-card transition-transform ${on ? "translate-x-5" : ""}`}

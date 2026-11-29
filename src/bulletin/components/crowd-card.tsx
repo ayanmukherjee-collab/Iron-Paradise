@@ -37,8 +37,8 @@ export function CrowdCard({ className = "" }: { className?: string }) {
       aria-live="polite"
       className={`flex flex-col card p-5 sm:p-6 ${className}`}
     >
-      <h2 className="flex items-center gap-2 text-sm font-medium">
-        <NavIconSvg icon="members" className="size-4" />
+      <h2 className="card-title">
+        <NavIconSvg icon="chart" className="size-5" />
         Crowd
       </h2>
       <p className="mt-3 flex items-baseline gap-2">

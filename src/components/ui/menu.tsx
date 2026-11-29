@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { NavIconSvg, type NavIcon } from "@/components/nav/nav-icons";
+import Link from "@/components/ui/link";
 
 /**
  * A button that opens a small panel of choices underneath it. Closes on a
@@ -104,7 +105,10 @@ export function MenuOption({
   );
 }
 
-/** A link in a menu, with an optional line of detail under it. */
+/**
+ * A link in a menu, with an optional line of detail under it. It opens the
+ * page inside the running app.
+ */
 export function MenuLink({
   href,
   icon,
@@ -113,22 +117,24 @@ export function MenuLink({
   children,
 }: {
   href: string;
-  icon: NavIcon;
+  icon?: NavIcon;
   detail?: string;
   onSelect?: () => void;
   children: ReactNode;
 }) {
   return (
-    <a href={href} onClick={onSelect} className={`${itemClass} py-2`}>
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-badge bg-canvas">
-        <NavIconSvg icon={icon} className="size-4" />
-      </span>
+    <Link href={href} onClick={onSelect} className={`${itemClass} py-2`}>
+      {icon && (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-badge bg-canvas">
+          <NavIconSvg icon={icon} className="size-4" />
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="block">{children}</span>
         {detail && (
           <span className="block text-xs font-normal text-muted">{detail}</span>
         )}
       </span>
-    </a>
+    </Link>
   );
 }

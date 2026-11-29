@@ -35,15 +35,15 @@ export function VisitCharts({
 
   return (
     <section aria-label="Attendance" className="card p-5 sm:p-6">
-      <h2 className="flex items-center gap-2 font-semibold tracking-tight">
+      <h2 className="card-title">
         <NavIconSvg icon="attendance" className="size-5" />
         Attendance
       </h2>
 
       <dl className="mt-4 grid grid-cols-3 gap-2">
-        <Figure label="This month" value={String(month)} dark />
+        <Figure label="This month" value={String(month)} />
         <Figure label="Week streak" value={String(streak)} />
-        <Figure label="Per week" value={average.toFixed(1)} />
+        <Figure label="Visits a week" value={average.toFixed(1)} />
       </dl>
 
       <VisitGrid grid={grid} />
@@ -57,26 +57,14 @@ export function VisitCharts({
   );
 }
 
-function Figure({
-  label,
-  value,
-  dark = false,
-}: {
-  label: string;
-  value: string;
-  dark?: boolean;
-}) {
+function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div
       // A label that wraps on a narrow phone must not push its number below
       // the others: the number sits at the bottom of every tile.
-      className={`flex min-w-0 flex-col rounded-tile p-3 ${dark ? "bg-ink text-white" : "bg-canvas"}`}
+      className="flex min-w-0 flex-col rounded-tile bg-canvas p-3"
     >
-      <dt
-        className={`text-xs leading-tight ${dark ? "text-white/60" : "text-muted"}`}
-      >
-        {label}
-      </dt>
+      <dt className="text-xs leading-tight text-muted">{label}</dt>
       <dd className="mt-auto pt-1 text-2xl font-semibold tracking-tight tabular-nums">
         {value}
       </dd>
@@ -101,14 +89,22 @@ function VisitGrid({ grid }: { grid: GridDay[][] }) {
   const width = chartWidth(grid.length);
   const height = gridTop + 7 * step - gap + ringPad;
   const visited = grid.flat().filter((day) => day.visited).length;
-  // A month's name over the first week that starts in it.
-  const monthLabels = grid.flatMap((week, i) => {
+  // A month's name over the first week that starts in it, left out when
+  // the next month starts less than two columns later (the names would run
+  // into each other).
+  const monthStarts = grid.flatMap((week, i) => {
     const first = week[0].date;
     const previous = grid[i - 1]?.[0].date;
     return !previous || monthOf(first) !== monthOf(previous)
-      ? [{ x: gridLeft + i * step, label: monthOf(first) }]
+      ? [{ column: i, label: monthOf(first) }]
       : [];
   });
+  const monthLabels = monthStarts
+    .filter((start, i) => {
+      const next = monthStarts[i + 1];
+      return !next || next.column - start.column >= 2;
+    })
+    .map(({ column, label }) => ({ x: gridLeft + column * step, label }));
 
   return (
     <figure className="mt-6">
@@ -225,7 +221,13 @@ function WeeklyBars({
     <figure className="mt-6 border-t border-line pt-5">
       <figcaption className="flex items-baseline justify-between text-sm">
         <span className="font-medium">Visits a week</span>
-        <span className="text-xs text-muted">Avg {average.toFixed(1)}</span>
+        <span className="flex items-center gap-1.5 text-xs text-muted">
+          <span
+            aria-hidden="true"
+            className="w-4 border-t border-dashed border-ink/30"
+          />
+          Average
+        </span>
       </figcaption>
       <svg
         viewBox={`0 0 ${width} ${barsHeight}`}

@@ -146,7 +146,8 @@ export function SegmentBar({
           aria-hidden="true"
           className={`mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-xs ${tone === "dark" ? "text-white/60" : "text-muted"}`}
         >
-          {segments.map((segment) => (
+          {/* Empty parts are left out of the legend, as from the bar. */}
+          {visible.map((segment) => (
             <li key={segment.key} className="flex items-center gap-1.5">
               <span className={`size-2 rounded-full ${segment.fill}`} />
               {segment.label}
@@ -212,8 +213,8 @@ export function Columns({
 }
 
 /**
- * One figure in a card: an icon, the number, a one-word label, and
- * optionally a ring or bar. Turns black when it needs someone to act.
+ * One figure in a card: an icon, the number, a plain label, and optionally
+ * a ring or bar. `lit` makes it the page's one dark card (as card-dark).
  */
 export function StatCard({
   href,
@@ -229,7 +230,7 @@ export function StatCard({
   icon: NavIcon;
   label: string;
   figure: ReactNode;
-  /** Black card, for figures that need attention. */
+  /** Dark card, for the one figure a page leads with. */
   lit?: boolean;
   /** A Meter or similar under the figure. */
   visual?: (tone: Tone) => ReactNode;
@@ -255,11 +256,13 @@ export function StatCard({
       </span>
       <span className="mt-3 flex items-end justify-between gap-2">
         <span className="min-w-0">
-          <span className="block truncate text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
+          {/* A long figure wraps rather than hiding digits. */}
+          <span className="block text-2xl font-semibold tracking-tight break-words tabular-nums sm:text-3xl">
             {figure}
           </span>
+          {/* Wraps rather than cuts off: a label is never shown half. */}
           <span
-            className={`block truncate text-xs ${lit ? "text-white/60" : "text-muted"}`}
+            className={`block text-xs leading-snug ${lit ? "text-white/60" : "text-muted"}`}
           >
             {label}
           </span>
@@ -270,7 +273,7 @@ export function StatCard({
     </>
   );
   const shell = `group flex h-full flex-col rounded-card p-4 transition-[box-shadow,background-color] sm:p-5 ${
-    lit ? "bg-ink text-white shadow-float" : "bg-white shadow-card"
+    lit ? "bg-charcoal text-white shadow-float" : "bg-white shadow-card"
   } ${className}`;
   return href ? (
     <Link href={href} className={`${shell} hover:shadow-float`}>

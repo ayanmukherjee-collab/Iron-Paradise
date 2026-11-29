@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   cheapestQuote,
   feePrices,
+  listLabel,
   monthlyPrice,
   partsText,
   payOptions,
@@ -102,5 +103,19 @@ describe("payOptions", () => {
 
   it("offers nothing without prices", () => {
     expect(payOptions(2, [])).toEqual([]);
+  });
+});
+
+describe("listLabel", () => {
+  it("doesn't repeat a price the list's name already says", () => {
+    expect(listLabel("₹600 a month", 60000)).toBe("₹600 a month");
+  });
+
+  it("adds the monthly price to any other name", () => {
+    expect(listLabel("Student", 50000)).toBe("Student · ₹500 a month");
+  });
+
+  it("shows just the name without a monthly price", () => {
+    expect(listLabel("Couples", null)).toBe("Couples");
   });
 });

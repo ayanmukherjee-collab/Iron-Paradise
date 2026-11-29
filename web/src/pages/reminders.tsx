@@ -1,10 +1,10 @@
 // Mirrors src/app/app/reminders/page.tsx. Every row is the same shape: a
-// name on one line, one short muted line under it, and one control on the
-// right, so long names or amounts never push a row onto a third line.
-import { useEffect, useRef, useState } from "react";
+// name over a short muted line, and one labelled control on the right, so
+// long names or amounts never push the control off the row.
+import { useEffect, useState } from "react";
 import Link from "@/components/ui/link";
 import { NavIconSvg } from "@/components/nav/nav-icons";
-import { iconButton } from "@/components/ui/viz";
+import { Button } from "@/components/ui/button";
 import { formatDateTime, formatShortDate, type IsoDate } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
 import { OverdueQueue } from "@/notifications/components/overdue-queue";
@@ -15,7 +15,7 @@ import {
   stageLabels,
   statusLabels,
 } from "@/notifications/message";
-import type { DueReminder, ReminderStage } from "@/notifications/schedule";
+import type { DueReminder } from "@/notifications/schedule";
 import {
   getReminderQueue,
   listNotificationLog,
@@ -27,6 +27,22 @@ import { refreshData } from "../data/refresh";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
 import { sendRemindersNow } from "../actions/notifications";
 import { env } from "../lib/env";
+
+// Which automatic channels the reminder job has keys for (set at build time
+// from the same settings the Edge Function uses).
+const pushOn = !!env.vapidPublicKey;
+const emailOn = !!env.emailReminders;
+
+/** One plain sentence on what goes out by itself. */
+function automaticNote(): string {
+  if (pushOn && emailOn)
+    return "Sent automatically each morning by app notification and email.";
+  if (pushOn)
+    return "Sent automatically each morning by app notification · email not set up.";
+  if (emailOn)
+    return "Sent automatically each morning by email · app notifications not set up.";
+  return "Automatic reminders aren't set up yet.";
+}
 
 export function RemindersPage() {
   useTitle("Reminders");
@@ -41,10 +57,20 @@ export function RemindersPage() {
     [],
     "reminders",
   );
-  return <Loaded state={state}>{(data) => <RemindersView {...data} />}</Loaded>;
+  return (
+    <div className="space-y-6">
+      <header className="page-header">
+        <h1 className="page-title">Reminders</h1>
+        <p className="mt-1 text-sm text-muted">{automaticNote()}</p>
+      </header>
+      <div className="max-w-3xl">
+        <Loaded state={state}>{(data) => <RemindersView {...data} />}</Loaded>
+      </div>
+    </div>
+  );
 }
 
-/** How many sent entries show before "See all". */
+/** How many history entries show before "See all". */
 const logPreview = 8;
 
 function RemindersView({
@@ -55,54 +81,40 @@ function RemindersView({
   log: LogEntry[];
 }) {
   const [allLog, setAllLog] = useState(false);
-  // Which automatic channels the reminder job has keys for (set at build
-  // time from the same settings the Edge Function uses).
-  const automatic = [
-    { label: "Push", on: !!env.vapidPublicKey },
-    { label: "Email", on: !!env.emailReminders },
-  ];
+  // While "WhatsApp all overdue" steps through people, the list under it
+  // would offer a second way to send to the same person, so it steps aside.
+  const [running, setRunning] = useState(false);
   const overdueToSend = queue.items.filter(
     (item) => item.reminder.stage === "overdue" && !item.whatsAppSentAt,
   );
-  const heldBack = queue.heldBack.noConsent + queue.heldBack.muted;
   const shownLog = allLog ? log : log.slice(0, logPreview);
+  const { noConsent, muted } = queue.heldBack;
+  const heldBackNote = [
+    noConsent > 0 && `${noConsent} more owe but have reminders switched off`,
+    muted > 0 &&
+      (noConsent > 0 ? `${muted} muted` : `${muted} more owe but are muted`),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="space-y-6">
-      <header className="page-header">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="page-title">Reminders</h1>
-          <SendAllBell
-            count={queue.items.length}
-            canSend={automatic.some(({ on }) => on)}
-          />
-        </div>
-        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-          <span>Automatic:</span>
-          {automatic.map(({ label, on }) => (
-            <span key={label} className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className={`size-1.5 rounded-full ${on ? "bg-ink" : "bg-ink/20"}`}
-              />
-              {label} {on ? "on" : "off"}
-            </span>
-          ))}
-        </p>
-      </header>
-
       <section className="space-y-3">
         <SectionHeading title="To remind" count={queue.items.length} />
+        {!running && queue.items.length > 0 && (
+          <SendAll count={queue.items.length} />
+        )}
         <OverdueQueue
           entries={overdueToSend.map((item) => ({
             membershipId: item.membershipId,
             fullName: item.fullName,
             memberCode: item.memberCode,
-            summary: reminderSummary(item.reminder),
+            summary: `${stageLabels[item.reminder.stage]} · ${shortSummary(item.reminder, queue.today)}`,
             whatsAppLink: item.whatsAppLink,
           }))}
+          onRunningChange={setRunning}
         />
-        {queue.items.length === 0 ? (
+        {running ? null : queue.items.length === 0 ? (
           <p className="rounded-card bg-white p-6 text-center text-muted shadow-card">
             All clear
           </p>
@@ -117,27 +129,18 @@ function RemindersView({
             ))}
           </ul>
         )}
-        {heldBack > 0 && (
-          <p className="px-1 text-sm text-muted">
-            +{heldBack} not shown:{" "}
-            {[
-              queue.heldBack.noConsent > 0 &&
-                `${queue.heldBack.noConsent} without consent`,
-              queue.heldBack.muted > 0 && `${queue.heldBack.muted} muted`,
-            ]
-              .filter(Boolean)
-              .join(", ")}
-          </p>
+        {heldBackNote && (
+          <p className="px-1 text-sm text-muted">{heldBackNote}</p>
         )}
       </section>
 
       <section className="space-y-3">
-        <SectionHeading title="Sent" count={log.length}>
+        <SectionHeading title="History" count={log.length}>
           {log.length > logPreview && (
             <button
               type="button"
               onClick={() => setAllLog((value) => !value)}
-              className="min-h-10 text-sm font-medium text-muted underline decoration-line underline-offset-4 hover:text-ink hover:decoration-ink"
+              className="min-h-11 text-sm font-medium text-muted underline decoration-line underline-offset-4 hover:text-ink hover:decoration-ink"
             >
               {allLog ? "Show fewer" : `See all ${log.length}`}
             </button>
@@ -159,48 +162,31 @@ function RemindersView({
   );
 }
 
-type BellState =
+type SendState =
   | { step: "closed" }
   | { step: "confirm" }
   | { step: "sending" }
   | { step: "done"; ok: boolean; message: string };
 
 /**
- * The bell: sends push and email now to everyone listed under "To remind".
- * One tap opens a small confirm under it; the answer replaces the confirm.
- * The job never sends the same reminder twice, so a second press only
- * reaches members added since.
+ * Sends the app notification and email now to everyone listed under "To
+ * remind". The button opens a confirm in its place; the answer replaces the
+ * confirm. The job never sends the same reminder twice, so a second press
+ * only reaches members added since.
  */
-function SendAllBell({ count, canSend }: { count: number; canSend: boolean }) {
-  const [state, setState] = useState<BellState>({ step: "closed" });
-  const wrapper = useRef<HTMLDivElement>(null);
-  const open = state.step !== "closed";
+function SendAll({ count }: { count: number }) {
+  const [state, setState] = useState<SendState>({ step: "closed" });
+  const canSend = pushOn || emailOn;
+  const channels =
+    pushOn && emailOn ? "app & email" : pushOn ? "app" : emailOn ? "email" : "";
 
   useEffect(() => {
-    if (!open || state.step === "sending") return;
-    const close = (event: Event) => {
-      if (
-        event instanceof KeyboardEvent
-          ? event.key === "Escape"
-          : !wrapper.current?.contains(event.target as Node)
-      ) {
-        setState({ step: "closed" });
-      }
-    };
+    if (state.step === "closed" || state.step === "sending") return;
+    const close = (event: KeyboardEvent) =>
+      event.key === "Escape" && setState({ step: "closed" });
     document.addEventListener("keydown", close);
-    document.addEventListener("pointerdown", close);
-    return () => {
-      document.removeEventListener("keydown", close);
-      document.removeEventListener("pointerdown", close);
-    };
-  }, [open, state.step]);
-
-  const disabled = !canSend || count === 0;
-  const title = !canSend
-    ? "Push and email aren't set up"
-    : count === 0
-      ? "No one to remind"
-      : "Remind everyone by push and email";
+    return () => document.removeEventListener("keydown", close);
+  }, [state.step]);
 
   async function send() {
     setState({ step: "sending" });
@@ -213,74 +199,72 @@ function SendAllBell({ count, canSend }: { count: number; canSend: boolean }) {
     if (result.ok) refreshData();
   }
 
-  return (
-    <div ref={wrapper} className="relative">
-      <button
-        type="button"
-        disabled={disabled}
-        aria-label={title}
-        title={title}
-        aria-expanded={open}
-        onClick={() =>
-          setState(open ? { step: "closed" } : { step: "confirm" })
-        }
-        className={`${iconButton} bg-ink text-white hover:bg-graphite disabled:bg-ink/20 disabled:active:scale-100`}
-      >
-        <NavIconSvg
-          icon="reminders"
-          className={`size-5 ${state.step === "sending" ? "motion-safe:animate-pulse" : ""}`}
-        />
-      </button>
-      {open && (
-        <div
-          role={state.step === "done" ? "status" : "dialog"}
-          aria-label="Send reminders"
-          className="absolute top-full right-0 z-20 mt-2 w-72 rounded-card bg-white p-4 text-sm shadow-card ring-1 ring-line"
+  if (state.step === "closed") {
+    return (
+      <div>
+        <Button
+          variant="dark"
+          disabled={!canSend}
+          aria-expanded={false}
+          onClick={() => setState({ step: "confirm" })}
+          className="w-full sm:w-auto"
         >
-          {state.step === "done" ? (
-            <>
-              <p className={state.ok ? "text-ink" : "font-medium text-ink"}>
-                {state.message}
-              </p>
-              <button
-                type="button"
-                onClick={() => setState({ step: "closed" })}
-                className="mt-3 min-h-10 font-medium text-muted underline decoration-line underline-offset-4 hover:text-ink hover:decoration-ink"
-              >
-                Close
-              </button>
-            </>
-          ) : (
-            <>
-              <p className="font-semibold">
-                Remind {count === 1 ? "1 member" : `all ${count}`}?
-              </p>
-              <p className="mt-1 text-muted">
-                Sends the app notification and email to everyone under To
-                remind. Nobody gets the same reminder twice.
-              </p>
-              <div className="mt-3 flex justify-end gap-2">
-                <button
-                  type="button"
-                  disabled={state.step === "sending"}
-                  onClick={() => setState({ step: "closed" })}
-                  className="min-h-10 rounded-control px-3 font-medium text-muted hover:text-ink"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={state.step === "sending"}
-                  onClick={send}
-                  className="min-h-10 rounded-control bg-ink px-4 font-semibold text-white hover:bg-graphite disabled:bg-ink/60"
-                >
-                  {state.step === "sending" ? "Sending…" : "Send"}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      )}
+          <NavIconSvg icon="reminders" className="size-5" />
+          {canSend
+            ? `Send ${channels} reminders · ${count}`
+            : `Send reminders · ${count}`}
+        </Button>
+        {!canSend && (
+          <p className="mt-2 px-1 text-sm text-muted">
+            App notifications and email aren&apos;t set up.
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  if (state.step === "done") {
+    return (
+      <div role="status" className="card p-5">
+        <p className={state.ok ? "" : "font-medium"}>{state.message}</p>
+        <button
+          type="button"
+          onClick={() => setState({ step: "closed" })}
+          className="mt-4 btn-chip w-full sm:w-auto"
+        >
+          Close
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div role="dialog" aria-label="Send reminders" className="card p-5">
+      <p className="font-semibold">
+        Remind {count === 1 ? "1 member" : `all ${count}`}?
+      </p>
+      <p className="mt-1 text-sm text-muted">
+        Sends the {pushOn ? "app notification" : ""}
+        {pushOn && emailOn ? " and " : ""}
+        {emailOn ? "email" : ""} to everyone under To remind. Nobody gets the
+        same reminder twice.
+      </p>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:flex sm:justify-end">
+        <Button
+          variant="outline-dark"
+          disabled={state.step === "sending"}
+          onClick={() => setState({ step: "closed" })}
+        >
+          Cancel
+        </Button>
+        <Button
+          variant="dark"
+          disabled={state.step === "sending"}
+          onClick={send}
+        >
+          {state.step === "sending" ? "Sending…" : "Send"}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -295,7 +279,7 @@ function SectionHeading({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-10 items-center justify-between gap-3 px-1">
+    <div className="flex min-h-11 items-center justify-between gap-3 px-1">
       <h2 className="flex items-center gap-2 section-title">
         {title}
         <span className="rounded-badge bg-white px-2 py-0.5 text-sm font-medium text-muted tabular-nums ring-1 ring-line">
@@ -306,12 +290,6 @@ function SectionHeading({
     </div>
   );
 }
-
-const stageDots: Record<ReminderStage, string> = {
-  overdue: "bg-ink",
-  due_today: "bg-ink/40",
-  due_soon: "ring-2 ring-inset ring-ink/30",
-};
 
 /** "₹600 · since 2 Nov", "₹600 · today", "₹600 · 21 Nov". */
 function shortSummary(reminder: DueReminder, today: IsoDate): string {
@@ -326,21 +304,43 @@ function shortSummary(reminder: DueReminder, today: IsoDate): string {
   }
 }
 
+/**
+ * The date part of a row's line, so it fits a phone: " · since 2 Nov",
+ * " · 21 Nov", or nothing for today (the stage already says it). The
+ * amount is on the member page and in the row's tooltip.
+ */
+function whenText(reminder: DueReminder, today: IsoDate): string {
+  switch (reminder.stage) {
+    case "overdue":
+      return ` · since ${formatShortDate(reminder.unpaidSince, today)}`;
+    case "due_today":
+      return "";
+    case "due_soon":
+      return ` · ${formatShortDate(reminder.dueOn, today)}`;
+  }
+}
+
+/** "App notification sent", "Email failed": what went out by itself. */
+function automaticNotes(item: QueueItem): string | null {
+  const seen = new Set<string>();
+  const notes = item.sent
+    .filter((sent) => sent.channel !== "whatsapp")
+    .filter((sent) => !seen.has(sent.channel) && seen.add(sent.channel))
+    .map(
+      (sent) =>
+        `${channelLabels[sent.channel]} ${statusLabels[sent.status].toLowerCase()}`,
+    );
+  return notes.length > 0 ? notes.join(" · ") : null;
+}
+
 function QueueRow({ item, today }: { item: QueueItem; today: IsoDate }) {
-  const automatic = item.sent.filter((sent) => sent.channel !== "whatsapp");
-  const autoNote = automatic[0]
-    ? `${channelLabels[automatic[0].channel]} ${statusLabels[automatic[0].status].toLowerCase()}`
-    : null;
+  const autoNote = automaticNotes(item);
   return (
-    <li className="flex min-h-[4.5rem] items-center gap-3 list-row py-3">
-      <span
-        aria-hidden="true"
-        className={`size-2.5 shrink-0 rounded-full ${stageDots[item.reminder.stage]}`}
-      />
+    <li className="flex min-h-16 items-center gap-3 list-row py-3">
       <div className="min-w-0 flex-1">
         <Link
           href={`/app/members/${item.memberId}`}
-          className="block truncate font-semibold hover:underline hover:underline-offset-4"
+          className="block truncate font-medium hover:underline hover:underline-offset-4"
         >
           {item.fullName}
         </Link>
@@ -350,10 +350,10 @@ function QueueRow({ item, today }: { item: QueueItem; today: IsoDate }) {
         >
           <strong className="font-medium text-ink">
             {stageLabels[item.reminder.stage]}
-          </strong>{" "}
-          · {shortSummary(item.reminder, today)}
-          {autoNote && ` · ${autoNote}`}
+          </strong>
+          {whenText(item.reminder, today)}
         </p>
+        {autoNote && <p className="text-sm text-muted">{autoNote}</p>}
       </div>
       {item.whatsAppSentAt ? (
         <span
@@ -376,35 +376,41 @@ function QueueRow({ item, today }: { item: QueueItem; today: IsoDate }) {
 }
 
 function LogRow({ entry }: { entry: LogEntry }) {
-  const detail = [
+  const failed = entry.status === "failed";
+  const rest = [
     channelLabels[entry.channel],
-    statusLabels[entry.status],
     formatDateTime(entry.at),
-    entry.sentBy ?? "Auto",
-    entry.error,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+    entry.sentBy ? `by ${entry.sentBy}` : "automatic",
+  ].join(" · ");
   return (
-    <li className="flex min-h-[4.5rem] items-center gap-3 list-row py-3">
-      <div className="min-w-0 flex-1">
-        <Link
-          href={`/app/members/${entry.memberId}`}
-          className="block truncate font-semibold hover:underline hover:underline-offset-4"
-        >
-          {entry.fullName}
-        </Link>
-        <p className="truncate text-sm text-muted" title={detail}>
-          {entry.status === "failed" ? (
-            <strong className="font-medium text-ink">{detail}</strong>
-          ) : (
-            detail
+    <li className="list-row">
+      <Link
+        href={`/app/members/${entry.memberId}`}
+        className="-mx-5 flex min-h-16 items-center gap-3 px-5 py-3 transition-colors hover:bg-canvas/50 sm:-mx-6 sm:px-6"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{entry.fullName}</span>
+          <span
+            className="block truncate text-sm text-muted"
+            title={`${statusLabels[entry.status]} · ${rest}`}
+          >
+            {failed ? (
+              <strong className="font-medium text-ink">
+                {statusLabels[entry.status]}
+              </strong>
+            ) : (
+              statusLabels[entry.status]
+            )}{" "}
+            · {rest}
+          </span>
+          {failed && entry.error && (
+            <span className="block text-sm text-muted">{entry.error}</span>
           )}
-        </p>
-      </div>
-      <span className="shrink-0 text-sm font-semibold tabular-nums">
-        {formatPaise(entry.amountPaise)}
-      </span>
+        </span>
+        <span className="shrink-0 text-sm font-semibold tabular-nums">
+          {formatPaise(entry.amountPaise)}
+        </span>
+      </Link>
     </li>
   );
 }

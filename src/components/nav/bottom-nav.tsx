@@ -3,6 +3,7 @@
 import Link from "@/components/ui/link";
 import { useEffect, useState } from "react";
 import { NavIconSvg, type NavIcon } from "@/components/nav/nav-icons";
+import { Initial } from "@/components/nav/side-nav";
 import {
   isActivePath as isActive,
   useCurrentPath,
@@ -15,20 +16,24 @@ export interface NavItem {
 }
 
 /**
- * Phone and tablet navigation: a floating white pill on the bottom edge.
- * The current tab grows into a dark pill that shows its name; the others
- * are icons only. Pages that don't fit (Team, Analytics, Settings) and sign-out
- * live behind "More". Hidden on wide screens, where the sidebar takes over.
+ * Phone and tablet navigation: a floating white bar on the bottom edge.
+ * Every tab shows its icon with its name under it; the current one is dark.
+ * Pages that don't fit (Team, Analytics, Settings) and sign-out live behind
+ * "More", under a line saying who is signed in (desk phones are shared).
+ * Hidden on wide screens, where the sidebar takes over.
  */
 export function BottomNav({
   items,
   more,
+  person,
   signOut,
 }: {
   items: NavItem[];
   more: NavItem[];
+  person: { name: string; role: string };
   signOut: () => Promise<void>;
 }) {
+  const firstName = person.name.trim().split(/\s+/)[0] || person.name;
   const { current: pathname, markTapped } = useCurrentPath();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreActive = more.some((item) => isActive(pathname, item.href));
@@ -68,9 +73,18 @@ export function BottomNav({
           />
           <div
             id="more-menu"
-            className="fixed inset-x-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md origin-bottom rounded-card bg-white p-2 shadow-float motion-safe:animate-rise"
+            className="fixed inset-x-4 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md origin-bottom rounded-card bg-white p-2 shadow-float motion-safe:animate-rise"
           >
-            <ul>
+            <div className="flex items-center gap-3 border-b border-line px-3 pt-2 pb-3">
+              <Initial name={person.name} />
+              <span className="min-w-0">
+                <span className="block truncate font-semibold">
+                  {person.name}
+                </span>
+                <span className="block text-sm text-muted">{person.role}</span>
+              </span>
+            </div>
+            <ul className="pt-1">
               {more.map((item) => {
                 const active = isActive(pathname, item.href);
                 return (
@@ -99,7 +113,7 @@ export function BottomNav({
                   </li>
                 );
               })}
-              <li className="mt-1 border-t border-line pt-1">
+              <li className="mt-2 border-t border-line pt-1">
                 <form action={signOut}>
                   <button
                     type="submit"
@@ -108,7 +122,9 @@ export function BottomNav({
                     <span className="flex size-9 items-center justify-center rounded-control bg-canvas">
                       <NavIconSvg icon="signOut" className="size-[1.15rem]" />
                     </span>
-                    Sign out
+                    <span className="min-w-0 truncate">
+                      Sign out of {firstName}
+                    </span>
                   </button>
                 </form>
               </li>
@@ -121,7 +137,7 @@ export function BottomNav({
         aria-label="Sections"
         className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-tile bg-white/90 p-1.5 shadow-float ring-1 ring-line backdrop-blur-xl"
       >
-        <ul className="flex items-center justify-between gap-1">
+        <ul className="flex items-center gap-0.5">
           {slots.map((slot) => {
             const content = (
               <>
@@ -129,25 +145,19 @@ export function BottomNav({
                   icon={slot.icon}
                   className="size-[1.35rem] shrink-0"
                 />
-                <span
-                  className={
-                    slot.active
-                      ? "text-[0.8rem] font-semibold whitespace-nowrap"
-                      : "sr-only"
-                  }
-                >
+                <span className="tracking-tight whitespace-nowrap">
                   {slot.label}
                 </span>
               </>
             );
-            const cell = `flex h-12 items-center justify-center gap-2 rounded-control transition-[background-color,color,padding] duration-300 ease-out ${
+            const cell = `flex h-14 w-full flex-col items-center justify-center gap-0.5 rounded-control text-[0.7rem] font-medium transition-colors ${
               slot.active
-                ? "bg-ink px-4 text-white"
-                : "w-12 text-ink/70 hover:bg-canvas hover:text-ink"
+                ? "bg-ink text-white"
+                : "text-ink/60 hover:bg-canvas hover:text-ink"
             }`;
 
             return (
-              <li key={slot.label} className={slot.active ? "shrink-0" : ""}>
+              <li key={slot.label} className="min-w-0 flex-1">
                 {slot.href ? (
                   <Link
                     href={slot.href}

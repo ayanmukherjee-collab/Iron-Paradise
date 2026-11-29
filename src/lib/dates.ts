@@ -186,9 +186,14 @@ const displayDate = new Intl.DateTimeFormat("en-IN", {
   timeZone: "UTC",
 });
 
+/** en-IN writes September "Sept"; every other month is three letters. */
+function sep(text: string): string {
+  return text.replace("Sept", "Sep");
+}
+
 /** "12 Mar 2026". */
 export function formatDate(date: IsoDate): string {
-  return displayDate.format(new Date(toEpochDay(date) * dayMs));
+  return sep(displayDate.format(new Date(toEpochDay(date) * dayMs)));
 }
 
 const displayDayMonth = new Intl.DateTimeFormat("en-IN", {
@@ -197,12 +202,14 @@ const displayDayMonth = new Intl.DateTimeFormat("en-IN", {
   timeZone: "UTC",
 });
 
-/** "12 Mar" this year, "12 Mar 25" in any other year: for tight columns. */
+/** "12 Mar" this year, "12 Mar 2027" in any other year. */
 export function formatShortDate(date: IsoDate, today: IsoDate): string {
-  const dayMonth = displayDayMonth.format(new Date(toEpochDay(date) * dayMs));
+  const dayMonth = sep(
+    displayDayMonth.format(new Date(toEpochDay(date) * dayMs)),
+  );
   return date.slice(0, 4) === today.slice(0, 4)
     ? dayMonth
-    : `${dayMonth} ${date.slice(2, 4)}`;
+    : `${dayMonth} ${date.slice(0, 4)}`;
 }
 
 const displayDateTime = new Intl.DateTimeFormat("en-IN", {
@@ -215,7 +222,7 @@ const displayDateTime = new Intl.DateTimeFormat("en-IN", {
 
 /** "12 Mar, 6:05 pm" in gym time. */
 export function formatDateTime(moment: Date): string {
-  return displayDateTime.format(moment);
+  return sep(displayDateTime.format(moment));
 }
 
 const displayTime = new Intl.DateTimeFormat("en-IN", {

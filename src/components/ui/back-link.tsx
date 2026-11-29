@@ -17,7 +17,7 @@ export function BackLink({
   return (
     <Link
       href={href}
-      className={`group -ml-1 inline-flex min-h-10 items-center gap-1.5 rounded-control pr-3 pl-1 text-sm font-medium text-muted transition-colors hover:bg-white hover:text-ink ${className}`}
+      className={`group -ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-control pr-3 pl-1 text-sm font-medium text-muted transition-colors hover:bg-white hover:text-ink ${className}`}
     >
       <NavIconSvg
         icon="chevronLeft"

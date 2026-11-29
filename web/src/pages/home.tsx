@@ -14,13 +14,8 @@ import { CrowdCard } from "@/bulletin/components/crowd-card";
 import { MemberBulletin } from "@/bulletin/components/member-bulletin";
 import { NavIconSvg } from "@/components/nav/nav-icons";
 import { Disclosure } from "@/components/ui/disclosure";
-import {
-  Meter,
-  SegmentBar,
-  StatCard,
-  iconButton,
-  type Segment,
-} from "@/components/ui/viz";
+import { LinkRow } from "@/components/ui/link-row";
+import { SegmentBar, iconButton, type Segment } from "@/components/ui/viz";
 import { formatShortDate, formatTime, todayAtGym } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
 import { MemberCard } from "@/members/components/member-card";
@@ -129,13 +124,54 @@ function StaffHome({ viewer }: { viewer: Viewer }) {
             (visit) => visitBatch(visit.checkedInAt, batches) === "evening",
           ).length;
           const quiet = count((member) => member.goneQuiet);
-          const frozen = count((member) => member.status === "frozen");
           // Dues count only for members being billed now: not inactive,
           // frozen or free ones (owner's decision of 2026-11-28).
           const billed = members.filter((member) => member.status === "active");
+          const overdue = billed.filter(
+            (member) => member.standing === "overdue",
+          ).length;
+
+          // What's waiting on the owner or manager, first thing on Home.
+          const needs = [
+            claims.length > 0 && {
+              href: "/app/payments",
+              title: `${claims.length} UPI ${claims.length === 1 ? "payment" : "payments"} to confirm`,
+              detail: "Check the money came in, then confirm",
+            },
+            canManage &&
+              guests.length > 0 && {
+                href: "/app/guests",
+                title: `${guests.length} waiting to be linked`,
+                detail: "Signed in, not linked to a member yet",
+              },
+            seesFees &&
+              overdue > 0 && {
+                href: "/app/members?filter=overdue",
+                title: `${overdue} overdue`,
+                detail: "Past their due date",
+              },
+            canManage &&
+              quiet > 0 && {
+                href: "/app/members?filter=quiet",
+                title: `${quiet} gone quiet`,
+                detail: "No visit or payment for a while",
+              },
+          ].filter((row) => row !== false);
 
           return (
-            <div className="mt-2 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            <div className="mt-2 grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {needs.length > 0 && (
+                <section aria-labelledby="needs-you" className="col-span-2">
+                  <h2 id="needs-you" className="section-title">
+                    Needs you
+                  </h2>
+                  <ul className="mt-3 list-card">
+                    {needs.map((row) => (
+                      <LinkRow key={row.href} {...row} />
+                    ))}
+                  </ul>
+                </section>
+              )}
               <TodayCard
                 className="col-span-2"
                 inToday={visits.length}
@@ -146,16 +182,10 @@ function StaffHome({ viewer }: { viewer: Viewer }) {
                 openNow={batchAt(new Date(), batches)}
                 href="/app/attendance"
               />
-              <MembersCard
-                members={members}
-                current={current}
-                seesFees={seesFees}
-                canAdd={viewerCan(viewer, "members.edit")}
-              />
-              <CrowdCard className="col-span-2" />
               {seesFees && (
                 <MoneyCards
                   monthLabel={shortMonth(thisMonth)}
+                  showOverdue={false}
                   figures={{
                     outstandingPaise: billed.reduce(
                       (sum, member) => sum + member.owedPaise,
@@ -163,67 +193,23 @@ function StaffHome({ viewer }: { viewer: Viewer }) {
                     ),
                     owing: billed.filter((member) => member.owedPaise > 0)
                       .length,
-                    paying: billed.filter(
-                      (member) =>
-                        member.standing !== null && member.standing !== "free",
-                    ).length,
-                    overdue: billed.filter(
-                      (member) => member.standing === "overdue",
-                    ).length,
+                    overdue,
                     collectedPaise,
                   }}
                 />
               )}
-              {claims.length > 0 && (
-                <StatCard
-                  href="/app/payments"
-                  icon="rupee"
-                  label="To confirm"
-                  figure={claims.length}
-                  lit
-                />
-              )}
-              {canManage && (
-                <StatCard
-                  href="/app/guests"
-                  icon="guests"
-                  label="Waiting"
-                  figure={guests.length}
-                  lit={guests.length > 0}
-                />
-              )}
-              {canManage && (
-                <StatCard
-                  href="/app/members?filter=quiet"
-                  icon="moon"
-                  label="Gone quiet"
-                  figure={quiet}
-                  visual={(tone) => (
-                    <Meter
-                      value={quiet}
-                      max={current}
-                      tone={tone}
-                      label={`${quiet} of ${current} current members gone quiet`}
-                    />
-                  )}
-                />
-              )}
-              <StatCard
-                href="/app/members?filter=frozen"
-                icon="pause"
-                label="Frozen"
-                figure={frozen}
-                visual={(tone) => (
-                  <Meter
-                    value={frozen}
-                    max={current}
-                    tone={tone}
-                    label={`${frozen} of ${current} current members frozen`}
-                  />
-                )}
+              <MembersCard
+                members={members}
+                current={current}
+                seesFees={seesFees}
+                canAdd={viewerCan(viewer, "members.edit")}
               />
+              <CrowdCard className="col-span-2" />
               {controls && (
-                <Notices controls={controls} className="col-span-2" />
+                <Notices
+                  controls={controls}
+                  className="col-span-2 self-start"
+                />
               )}
             </div>
           );
@@ -258,8 +244,18 @@ function MembersCard({
   const free = count((member) => member.status === "free");
   const segments: Segment[] = seesFees
     ? [
-        { key: "paid", label: "Paid", value: active("paid"), fill: "bg-ink" },
-        { key: "due", label: "Due", value: active("due"), fill: "bg-ink/45" },
+        {
+          key: "paid",
+          label: "Paid up",
+          value: active("paid"),
+          fill: "bg-ink",
+        },
+        {
+          key: "due",
+          label: "Due soon",
+          value: active("due"),
+          fill: "bg-ink/45",
+        },
         {
           key: "overdue",
           label: "Overdue",
@@ -280,36 +276,41 @@ function MembersCard({
         { key: "free", label: "Free", value: free, fill: freeFill },
       ];
 
+  // The whole card opens Members (the title's link is stretched over it);
+  // only the Add button sits above it.
   return (
     <section
       aria-label="Members"
-      className="col-span-2 flex flex-col card p-5 sm:p-6"
+      className="group relative col-span-2 flex flex-col card p-5 transition-shadow hover:shadow-float sm:p-6"
     >
       <div className="flex items-center justify-between gap-3">
-        <Link
-          href="/app/members"
-          className="flex items-center gap-2 text-sm font-medium hover:underline hover:underline-offset-4"
-        >
-          <NavIconSvg icon="members" className="size-4" />
-          Members
-        </Link>
+        <h2>
+          <Link
+            href="/app/members"
+            className="card-title after:absolute after:inset-0 after:rounded-card after:content-['']"
+          >
+            <NavIconSvg icon="members" className="size-5" />
+            Members
+            <NavIconSvg
+              icon="arrow"
+              className="size-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+            />
+          </Link>
+        </h2>
         {canAdd && (
           <Link
             href="/app/members/new"
             aria-label="Add member"
             title="Add member"
-            className={`${iconButton} bg-ink text-white hover:bg-graphite`}
+            className={`${iconButton} relative z-10 bg-canvas text-ink hover:bg-ink hover:text-white`}
           >
             <NavIconSvg icon="plus" className="size-5" />
           </Link>
         )}
       </div>
-      <Link
-        href="/app/members"
-        className="mt-3 block self-start text-5xl font-semibold tracking-tight tabular-nums transition-opacity hover:opacity-80 sm:text-6xl"
-      >
+      <p className="mt-3 text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl">
         {current}
-      </Link>
+      </p>
       <div className="mt-auto pt-5">
         <SegmentBar segments={segments} />
       </div>
@@ -363,55 +364,80 @@ function MemberHome({ viewer }: { viewer: Viewer }) {
     "member-home",
   );
 
+  const firstName = (viewer.fullName || "").trim().split(/\s+/)[0];
+  const membership = state.status === "ready" ? state.data?.membership : null;
+
+  // The header shows at once, while the rest loads.
   return (
-    <Loaded state={state}>
-      {(loaded) => {
-        if (!loaded) {
-          return (
-            <section className="max-w-prose">
-              <div className="flex items-start justify-between gap-3">
-                <h1 className="page-title">Your membership</h1>
-                <NotificationBell />
+    <section className="mx-auto max-w-5xl">
+      <header className="page-header flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm text-muted">Your membership</p>
+          <h1 className="mt-0.5 page-title">
+            Hi{firstName ? `, ${firstName}` : ""}
+          </h1>
+        </div>
+        <NotificationBell
+          feeRemindersOff={
+            !!membership &&
+            !membership.remindersAllowed &&
+            membership.status !== "free" &&
+            membership.status !== "inactive"
+          }
+        />
+      </header>
+
+      <Loaded state={state}>
+        {(loaded) => {
+          if (!loaded) {
+            return (
+              <div className="mt-2 max-w-prose space-y-4">
+                <p className="card p-5 text-muted">
+                  We couldn&apos;t find your member record. Ask at the front
+                  desk.
+                </p>
+                {/* The gym's crowd and notices still apply to them. */}
+                <CrowdCard />
+                <MemberBulletin />
               </div>
-              <p className="mt-4 text-lg">
-                We couldn&apos;t find your member record. Ask at the front desk.
-              </p>
-              <MemberBulletin className="mt-6" />
-              {/* The gym's crowd still applies to them. */}
-              <CrowdCard className="mt-4" />
-            </section>
+            );
+          }
+          const {
+            membership,
+            payments,
+            attendance,
+            pricing,
+            paySettings,
+            claim,
+          } = loaded;
+          const owedPaise = payments.ledger?.owedPaise ?? 0;
+          const lastPayment = payments.history.find((entry) => !entry.void);
+          // Owing, or a UPI payment waiting on the desk: the pay card goes
+          // straight under the member card. Otherwise it's "Pay ahead",
+          // lower down.
+          const needsPay = owedPaise > 0 || claim !== null;
+          const payCard = (
+            <SelfPayCard
+              status={membership.status}
+              ledger={payments.ledger}
+              memberCode={membership.memberCode}
+              prices={pricing?.prices ?? []}
+              upi={
+                paySettings.upiId
+                  ? {
+                      id: paySettings.upiId,
+                      name: paySettings.upiName ?? "",
+                    }
+                  : null
+              }
+              claim={claim}
+            />
           );
-        }
-        const {
-          membership,
-          payments,
-          attendance,
-          pricing,
-          paySettings,
-          claim,
-        } = loaded;
-        const owedPaise = payments.ledger?.owedPaise ?? 0;
-        const firstName = membership.fullName.trim().split(/\s+/)[0];
-        const lastPayment = payments.history.find((entry) => !entry.void);
 
-        return (
-          <section className="mx-auto max-w-5xl">
-            <header className="page-header flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm text-muted">Your membership</p>
-                <h1 className="mt-0.5 page-title">Hi, {firstName}</h1>
-              </div>
-              <NotificationBell
-                feeRemindersOff={
-                  !membership.remindersAllowed &&
-                  membership.status !== "free" &&
-                  membership.status !== "inactive"
-                }
-              />
-            </header>
-
+          // On a phone the columns stack, so this order is the page's order.
+          return (
             <div className="mt-2 grid gap-4 split:grid-cols-2 split:items-start split:gap-6">
-              <div className="space-y-4">
+              <div className="min-w-0 space-y-4">
                 <MemberCard
                   fullName={membership.fullName}
                   memberCode={membership.memberCode}
@@ -421,31 +447,18 @@ function MemberHome({ viewer }: { viewer: Viewer }) {
                   nextDue={membership.nextDue}
                   owedPaise={owedPaise}
                 />
+                {needsPay && payCard}
                 <CheckInTile checkedInAt={attendance.today} />
+                <CrowdCard />
+                <MemberBulletin />
+              </div>
+
+              <div className="min-w-0 space-y-4">
                 <VisitCharts
                   visits={attendance.visits.map((visit) => visit.gymDate)}
                   today={today}
                 />
-              </div>
-
-              <div className="space-y-4">
-                <CrowdCard />
-                <MemberBulletin />
-                <SelfPayCard
-                  status={membership.status}
-                  ledger={payments.ledger}
-                  memberCode={membership.memberCode}
-                  prices={pricing?.prices ?? []}
-                  upi={
-                    paySettings.upiId
-                      ? {
-                          id: paySettings.upiId,
-                          name: paySettings.upiName ?? "",
-                        }
-                      : null
-                  }
-                  claim={claim}
-                />
+                {!needsPay && payCard}
                 <Disclosure
                   title="Payments"
                   summary={
@@ -459,22 +472,23 @@ function MemberHome({ viewer }: { viewer: Viewer }) {
                     history={payments.history}
                     canVoid={false}
                     today={today}
+                    compact
                   />
                 </Disclosure>
               </div>
             </div>
-          </section>
-        );
-      }}
-    </Loaded>
+          );
+        }}
+      </Loaded>
+    </section>
   );
 }
 
 function CheckInTile({ checkedInAt }: { checkedInAt: Date | null }) {
   if (checkedInAt) {
     return (
-      <p className="flex items-center gap-3 card p-4 sm:px-6">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ink text-white">
+      <p className="flex items-center gap-3 card p-5 sm:p-6">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-canvas">
           <NavIconSvg icon="check" className="size-5" />
         </span>
         <span className="min-w-0">
@@ -489,9 +503,9 @@ function CheckInTile({ checkedInAt }: { checkedInAt: Date | null }) {
   return (
     <Link
       href="/app/check-in"
-      className="flex items-center gap-3 card p-4 transition-colors hover:bg-canvas/40 sm:px-6"
+      className="flex items-center gap-3 card p-5 transition-colors hover:bg-canvas/40 sm:p-6"
     >
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-canvas">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-canvas">
         <NavIconSvg icon="qr" className="size-5" />
       </span>
       <span className="min-w-0 flex-1">

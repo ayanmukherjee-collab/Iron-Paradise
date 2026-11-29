@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Field, inputClass } from "@/components/ui/field";
 import { methodLabels } from "@/payments/describe";
 
@@ -9,9 +10,12 @@ export function PaymentFields({
   today,
   defaults = {},
   onPaidOnChange,
+  amountExtra,
 }: {
   today: string;
   onPaidOnChange?: (value: string) => void;
+  /** Sits under the Amount box, e.g. a button that fills in their price. */
+  amountExtra?: ReactNode;
   defaults?: {
     amount?: string;
     method?: keyof typeof methodLabels;
@@ -23,15 +27,18 @@ export function PaymentFields({
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Amount received (₹)">
-          <input
-            name="amount"
-            inputMode="decimal"
-            required
-            defaultValue={defaults.amount ?? ""}
-            className={inputClass}
-          />
-        </Field>
+        <div>
+          <Field label="Amount received (₹)">
+            <input
+              name="amount"
+              inputMode="decimal"
+              required
+              defaultValue={defaults.amount ?? ""}
+              className={inputClass}
+            />
+          </Field>
+          {amountExtra}
+        </div>
         <Field label="Paid on">
           <input
             name="paidOn"

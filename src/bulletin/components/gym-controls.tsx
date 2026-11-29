@@ -1,6 +1,6 @@
-// The owner's and managers' Home control for notices to members: a button
-// that opens a dialog. Every control has an accessible name and a hover
-// title saying what it does. Closing the gym lives in Settings.
+// The owner's and managers' Home control for notices to members: a row
+// that opens a dialog. Every control says in words what it does. Closing
+// the gym lives in Settings.
 import { useState } from "react";
 import { NavIconSvg } from "@/components/nav/nav-icons";
 import { ActionForm } from "@/components/ui/action-form";
@@ -13,11 +13,11 @@ import {
   saveAnnouncement,
 } from "@/bulletin/actions";
 import type { AnnouncementRow, TodayControls } from "@/bulletin/queries";
-import { IconAction } from "@/bulletin/components/icon-action";
 
 /**
- * Notices on Home: one button with the number live, opening a dialog to
- * post a notice and pin, edit or remove the live ones.
+ * Notices on Home: one row saying how many are showing, opening a dialog
+ * that lists those first (tap one to edit, pin or remove it), then a form
+ * to post a new one.
  */
 export function Notices({
   controls,
@@ -33,31 +33,29 @@ export function Notices({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="Notices for members"
-        className={`flex min-h-16 items-center gap-3 self-start card px-4 py-3 text-left transition-colors hover:bg-canvas/50 sm:px-5 ${className}`}
+        className={`flex min-h-16 w-full items-center gap-3 card px-5 py-3 text-left transition-colors hover:bg-canvas/50 sm:px-6 ${className}`}
       >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ink text-white">
-          <NavIconSvg icon="megaphone" className="size-4" />
-        </span>
-        <span className="min-w-0 flex-1 font-medium">Notices</span>
-        {live > 0 && (
-          <span className="flex min-w-7 items-center justify-center rounded-badge bg-canvas px-2 py-1 text-xs font-semibold tabular-nums">
-            {live}
-            <span className="sr-only"> live</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">Notices for members</span>
+          <span className="block truncate text-sm text-muted">
+            {live > 0 ? `${live} showing in the members' app` : "None showing"}
           </span>
-        )}
+        </span>
+        <NavIconSvg
+          icon="chevronRight"
+          className="size-5 shrink-0 text-muted"
+        />
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title="Notices">
-        {/* Mounted only while open, so the form starts empty each time. */}
+        {/* Mounted only while open, so the forms start fresh each time. */}
         {open && (
           <>
-            <NoticeForm today={controls.today} />
             {live > 0 && (
-              <section aria-label="Live notices" className="mt-6">
+              <section aria-label="Showing now" className="mb-6">
                 <h3 className="text-sm font-medium text-muted">
-                  Live now · {live}
+                  Showing now · {live}
                 </h3>
-                <ul className="mt-1 divide-y divide-line border-t border-line">
+                <ul className="mt-1 divide-y divide-line border-y border-line">
                   {controls.announcements.map((notice) => (
                     <NoticeRow
                       key={notice.id}
@@ -68,15 +66,16 @@ export function Notices({
                 </ul>
               </section>
             )}
+            <section>
+              <h3 className="font-semibold tracking-tight">Post a notice</h3>
+              <NoticeForm today={controls.today} />
+            </section>
           </>
         )}
       </Dialog>
     </>
   );
 }
-
-const iconButton =
-  "flex size-11 shrink-0 items-center justify-center rounded-control ring-1 ring-line bg-white text-ink transition-colors hover:bg-ink hover:text-white";
 
 /** New notice, or an existing one when `notice` is given. */
 function NoticeForm({
@@ -90,9 +89,9 @@ function NoticeForm({
   return (
     <ActionForm
       action={saveAnnouncement}
-      submitLabel={notice ? "Save notice" : "Post notice"}
+      submitLabel={notice ? "Save" : "Post notice"}
       pendingLabel={notice ? "Saving…" : "Posting…"}
-      className={notice ? "mt-4 space-y-4" : "space-y-4"}
+      className="mt-4 space-y-4"
     >
       {notice && (
         <input type="hidden" name="announcementId" value={notice.id} />
@@ -145,61 +144,66 @@ function NoticeRow({
   notice: AnnouncementRow;
   today: string;
 }) {
+  const lastDay = notice.expiresAt
+    ? formatShortDate(todayAtGym(notice.expiresAt), today)
+    : null;
+  // "Pinned · until 9 Dec", "Until 9 Dec", else the notice's first line.
+  const detail = notice.pinned
+    ? lastDay
+      ? `Pinned · until ${lastDay}`
+      : "Pinned"
+    : lastDay
+      ? `Until ${lastDay}`
+      : (notice.body?.split("\n").find((line) => line.trim()) ?? null);
   return (
-    <li className="py-3">
-      <details className="group">
-        <summary className="flex cursor-pointer list-none items-start gap-3 [&::-webkit-details-marker]:hidden">
+    <li>
+      <details name="notice-row" className="group">
+        <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 py-3 select-none [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">
               {notice.pinned && (
-                <>
-                  <NavIconSvg icon="pin" className="size-4 shrink-0" />
-                  <span className="sr-only">Pinned:</span>
-                </>
+                <NavIconSvg icon="pin" className="size-4 shrink-0" />
               )}
               <span className="truncate font-medium">{notice.title}</span>
             </span>
-            {notice.body && (
-              <span className="mt-0.5 line-clamp-2 block text-sm whitespace-pre-line text-muted">
-                {notice.body}
-              </span>
-            )}
-            {notice.expiresAt && (
-              <span className="mt-1 flex items-center gap-1 text-xs text-muted">
-                <NavIconSvg icon="clock" className="size-3.5" />
-                {formatShortDate(todayAtGym(notice.expiresAt), today)}
+            {detail && (
+              <span className="block truncate text-sm text-muted">
+                {detail}
               </span>
             )}
           </span>
-          <span
-            title="Edit"
-            className={`${iconButton} group-open:bg-ink group-open:text-white group-open:ring-ink`}
-          >
-            <NavIconSvg icon="pencil" className="size-4" />
-          </span>
+          <NavIconSvg
+            icon="chevronDown"
+            className="size-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
+          />
         </summary>
-        <div className="mt-2 flex gap-2">
-          <IconAction
-            action={pinAnnouncement}
-            fields={{
-              announcementId: notice.id,
-              pinned: String(!notice.pinned),
-            }}
-            icon="pin"
-            label={notice.pinned ? "Unpin" : "Pin to the top"}
-            pressed={notice.pinned}
-            className={`${iconButton} ${notice.pinned ? "bg-ink text-white ring-ink" : ""}`}
-          />
-          <IconAction
-            action={deleteAnnouncement}
-            fields={{ announcementId: notice.id }}
-            icon="trash"
-            label="Remove this notice"
-            confirm
-            className={iconButton}
-          />
+        <div className="details-body pb-5">
+          <NoticeForm today={today} notice={notice} />
+          <div className="mt-5 space-y-3 border-t border-line pt-4">
+            <ActionForm
+              action={pinAnnouncement}
+              submitLabel={notice.pinned ? "Unpin" : "Pin to the top"}
+              variant="outline-dark"
+              className="[&_button]:w-full [&>div]:mt-0"
+            >
+              <input type="hidden" name="announcementId" value={notice.id} />
+              <input
+                type="hidden"
+                name="pinned"
+                value={String(!notice.pinned)}
+              />
+            </ActionForm>
+            <ActionForm
+              action={deleteAnnouncement}
+              submitLabel="Remove notice"
+              pendingLabel="Removing…"
+              variant="outline-dark"
+              className="[&_button]:w-full [&>div]:mt-0"
+            >
+              <input type="hidden" name="announcementId" value={notice.id} />
+            </ActionForm>
+          </div>
         </div>
-        <NoticeForm today={today} notice={notice} />
       </details>
     </li>
   );

@@ -113,7 +113,7 @@ export function reminderSummary(reminder: DueReminder): string {
 }
 
 export const channelLabels = {
-  push: "Push",
+  push: "App notification",
   email: "Email",
   whatsapp: "WhatsApp",
 } as const;

@@ -1,4 +1,4 @@
-import { Dial, Meter, StatCard } from "@/components/ui/viz";
+import { StatCard } from "@/components/ui/viz";
 import { formatPaise } from "@/lib/money";
 
 export interface MoneyFigures {
@@ -6,8 +6,6 @@ export interface MoneyFigures {
   outstandingPaise: number;
   /** Members owing anything. */
   owing: number;
-  /** Members on a paying plan. */
-  paying: number;
   /** Members past a due date. */
   overdue: number;
   /** Counted payments dated this calendar month. */
@@ -15,76 +13,50 @@ export interface MoneyFigures {
 }
 
 /**
- * The money picture as separate cards: due, collected, overdue. Returned
- * as siblings so the page's own grid places them.
+ * The money picture as separate cards: due, collected and (optionally)
+ * overdue, each a figure with a plain label. Returned as siblings so the
+ * page's own grid places them.
  */
 export function MoneyCards({
   figures,
   monthLabel,
   links = true,
+  showOverdue = true,
 }: {
   figures: MoneyFigures;
   /** Short month name for the collected card, e.g. "Nov". */
   monthLabel: string;
   links?: boolean;
+  /** Home lists overdue members under "Needs you", Payments has its chip. */
+  showOverdue?: boolean;
 }) {
-  const { outstandingPaise, owing, paying, overdue, collectedPaise } = figures;
-  const expected = collectedPaise + outstandingPaise;
+  const { outstandingPaise, owing, overdue, collectedPaise } = figures;
   return (
     <>
       <StatCard
         href={links ? "/app/payments" : undefined}
         icon="payments"
-        label="Due"
+        label={
+          owing > 0
+            ? `Due from ${owing} ${owing === 1 ? "member" : "members"}`
+            : "Nothing due"
+        }
         figure={formatPaise(outstandingPaise)}
-        lit={outstandingPaise > 0}
-        aside={(tone) => (
-          <Dial
-            value={owing}
-            max={paying}
-            size={44}
-            stroke={4.5}
-            tone={tone}
-            label={`${owing} of ${paying} paying members owe`}
-          >
-            <span className="text-xs font-semibold tabular-nums">{owing}</span>
-          </Dial>
-        )}
       />
       <StatCard
         href={links ? "/app/payments" : undefined}
         icon="rupee"
-        label={`Collected · ${monthLabel}`}
+        label={`Collected in ${monthLabel}`}
         figure={formatPaise(collectedPaise)}
-        visual={(tone) => (
-          <Meter
-            value={collectedPaise}
-            max={expected}
-            tone={tone}
-            label={`${expected > 0 ? Math.round((collectedPaise / expected) * 100) : 0}% collected`}
-          />
-        )}
       />
-      <StatCard
-        href={links ? "/app/members?filter=overdue" : undefined}
-        icon="clock"
-        label="Overdue"
-        figure={overdue}
-        aside={(tone) => (
-          <Dial
-            value={overdue}
-            max={paying}
-            size={44}
-            stroke={4.5}
-            tone={tone}
-            label={`${overdue} of ${paying} paying members overdue`}
-          >
-            <span className="text-[0.65rem] font-semibold tabular-nums">
-              {paying > 0 ? Math.round((overdue / paying) * 100) : 0}%
-            </span>
-          </Dial>
-        )}
-      />
+      {showOverdue && (
+        <StatCard
+          href={links ? "/app/members?filter=overdue" : undefined}
+          icon="clock"
+          label={overdue === 1 ? "Overdue member" : "Overdue members"}
+          figure={overdue}
+        />
+      )}
     </>
   );
 }

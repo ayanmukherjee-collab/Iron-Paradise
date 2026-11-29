@@ -22,7 +22,7 @@ export function Disclosure({
 }) {
   return (
     <details className="group overflow-hidden card" open={defaultOpen}>
-      <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 p-4 transition-colors select-none hover:bg-canvas/40 sm:px-6 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-5 py-4 transition-colors select-none hover:bg-canvas/40 sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-canvas">
           <NavIconSvg icon={icon} className="size-5" />
         </span>
@@ -37,7 +37,8 @@ export function Disclosure({
           className="size-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
         />
       </summary>
-      <div className="details-body border-t border-line p-4 sm:p-6">
+      {/* A list inside sits flat in a hairline frame, not a second card. */}
+      <div className="details-body border-t border-line p-5 sm:p-6 [&_.list-card]:rounded-tile [&_.list-card]:shadow-none [&_.list-card]:ring-1 [&_.list-card]:ring-line">
         {children}
       </div>
     </details>

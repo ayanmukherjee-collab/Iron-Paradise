@@ -54,7 +54,7 @@ export function ClaimLinkPanel({
   if (!link) {
     return (
       <form action={create}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" variant="outline-dark" disabled={pending}>
           {pending
             ? "Creating…"
             : hasOpenLink
@@ -77,39 +77,43 @@ export function ClaimLinkPanel({
 
   const message = `Hi ${firstName}, this is ${gymName}. Tap this link and sign in with Google to see your membership, visits and payments: ${link.url}`;
 
+  // Sending it is what staff came for, so the buttons come first; the QR is
+  // for a member standing at the desk.
   return (
-    <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-      <QrCode
-        value={link.url}
-        label="Claim link QR code"
-        className="size-48 shrink-0 rounded-tile bg-white p-2 ring-1 ring-line"
-      />
-      <div className="min-w-0 space-y-3">
-        <p className="text-sm text-muted">
-          Works once, until {expiry.format(new Date(link.expiresAt))}. It
-          won&apos;t be shown again after you leave this page.
-        </p>
-        <p className="font-mono text-sm break-all">{link.url}</p>
-        <div className="flex flex-wrap gap-3">
-          <a
-            href={whatsAppLink(phone, message)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-dark"
-          >
-            Send on WhatsApp
-          </a>
-          <Button
-            variant="outline-dark"
-            onClick={async () => {
-              await navigator.clipboard.writeText(link.url);
-              setCopied(true);
-            }}
-          >
-            {copied ? "Copied" : "Copy link"}
-          </Button>
-        </div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-3">
+        <a
+          href={whatsAppLink(phone, message)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-dark"
+        >
+          Send on WhatsApp
+        </a>
+        <Button
+          variant="outline-dark"
+          onClick={async () => {
+            await navigator.clipboard.writeText(link.url);
+            setCopied(true);
+          }}
+        >
+          {copied ? "Copied" : "Copy link"}
+        </Button>
       </div>
+      <p className="text-sm text-muted">
+        Works once, until {expiry.format(new Date(link.expiresAt))}. It
+        won&apos;t be shown again after you leave this page.
+      </p>
+      <figure>
+        <QrCode
+          value={link.url}
+          label="Claim link QR code"
+          className="size-48 rounded-tile bg-white p-2 ring-1 ring-line"
+        />
+        <figcaption className="mt-2 text-sm text-muted">
+          Or let them scan this at the desk
+        </figcaption>
+      </figure>
     </div>
   );
 }

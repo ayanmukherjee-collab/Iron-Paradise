@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { NavIconSvg } from "@/components/nav/nav-icons";
 
 // Chrome on Android has a built-in QR reader; iPhones do not, so they fall
 // back to jsQR, loaded only when the camera opens.
@@ -38,7 +39,12 @@ async function jsQrReader(): Promise<
  */
 export function QrScanner({ onScan }: { onScan: (text: string) => boolean }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{
+    blocked: boolean;
+    text: string;
+  } | null>(null);
+  // Bumped by "Try again", which asks for the camera afresh.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let stream: MediaStream | null = null;
@@ -51,9 +57,17 @@ export function QrScanner({ onScan }: { onScan: (text: string) => boolean }) {
           video: { facingMode: "environment" },
           audio: false,
         });
-      } catch {
+      } catch (error) {
         setProblem(
-          "The camera is blocked. Allow camera access for this app in your phone's settings, or ask the desk to mark you in.",
+          error instanceof Error && error.name === "NotAllowedError"
+            ? {
+                blocked: true,
+                text: "Allow the camera for Iron Paradise in your phone's Settings (Apps → Iron Paradise → Permissions), then tap Try again. Or ask the front desk to mark you in.",
+              }
+            : {
+                blocked: false,
+                text: "Couldn't start the camera. Close any other app using it, then tap Try again.",
+              },
         );
         return;
       }
@@ -88,29 +102,48 @@ export function QrScanner({ onScan }: { onScan: (text: string) => boolean }) {
 
     start();
     return stop;
-  }, [onScan]);
+  }, [onScan, attempt]);
 
   if (problem) {
     return (
-      <p role="alert" className="callout text-lg">
-        {problem}
-      </p>
+      <div role="alert" className="card p-5 sm:p-6">
+        <h2 className="card-title">
+          <NavIconSvg icon="qr" className="size-5" />
+          {problem.blocked ? "Camera blocked" : "Camera not working"}
+        </h2>
+        <p className="mt-2 text-muted">{problem.text}</p>
+        <button
+          type="button"
+          className="mt-4 btn-chip min-h-12 w-full"
+          onClick={() => {
+            setProblem(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          Try again
+        </button>
+      </div>
     );
   }
 
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-sm overflow-hidden rounded-card bg-ink shadow-float">
-      <video
-        ref={video}
-        muted
-        playsInline
-        className="size-full object-cover"
-        aria-label="Camera view"
-      />
-      <span
-        aria-hidden="true"
-        className="absolute inset-[18%] rounded-card border-2 border-white/90"
-      />
+    <div className="space-y-6">
+      <div className="relative mx-auto aspect-square w-full max-w-sm overflow-hidden rounded-card bg-ink shadow-float">
+        <video
+          ref={video}
+          muted
+          playsInline
+          className="size-full object-cover"
+          aria-label="Camera view"
+        />
+        <span
+          aria-hidden="true"
+          className="absolute inset-[18%] rounded-card border-2 border-white/90"
+        />
+      </div>
+      <p className="text-center text-muted">
+        Point the camera at the QR on the front desk.
+      </p>
     </div>
   );
 }

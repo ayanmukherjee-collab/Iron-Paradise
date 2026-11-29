@@ -78,11 +78,17 @@ export function SignInPage() {
       </div>
       <p className="mt-6 max-w-sm text-sm text-mist">
         By signing in you agree to our{" "}
-        <Link href="/terms" className="underline underline-offset-4">
+        <Link
+          href="/terms"
+          className="inline-block py-2 underline underline-offset-4"
+        >
           terms
         </Link>{" "}
         and{" "}
-        <Link href="/privacy" className="underline underline-offset-4">
+        <Link
+          href="/privacy"
+          className="inline-block py-2 underline underline-offset-4"
+        >
           privacy policy
         </Link>
         .

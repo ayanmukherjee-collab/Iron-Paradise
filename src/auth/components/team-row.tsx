@@ -1,22 +1,24 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import type { ActionResult } from "@/auth/action-result";
+import { useState } from "react";
 import { roleLabels } from "@/auth/permissions";
 import { changeRole, setAccountActive } from "@/auth/team-actions";
 import type { AssignableRole, TeamMember } from "@/auth/team-queries";
 import { NavIconSvg } from "@/components/nav/nav-icons";
-import { Initial } from "@/components/nav/side-nav";
-import { useAfterSave } from "@/components/ui/after-save";
-import { Button } from "@/components/ui/button";
-import { inputBase } from "@/components/ui/field";
-
-type Result = ActionResult | null;
+import { ActionForm } from "@/components/ui/action-form";
+import { Field, inputClass } from "@/components/ui/field";
+import { rowBodyClass, rowSummaryClass } from "@/components/ui/setting-row";
 
 // "Guest" on a staff row means taking their access away, so say that.
 const roleOptionLabel = (role: AssignableRole) =>
   role === "guest" ? "Guest (no access)" : roleLabels[role];
 
+/**
+ * One person on the team: their name over "Role · email". Tapping the row
+ * opens the role form and, under it, a labelled button to switch their
+ * access off (or back on). A save folds the row again. Your own row
+ * doesn't open: nobody changes their own access.
+ */
 export function TeamRow({
   person,
   assignableRoles,
@@ -26,137 +28,103 @@ export function TeamRow({
   assignableRoles: readonly AssignableRole[];
   isSelf: boolean;
 }) {
-  // The controls stay folded away behind the gear; a save folds them back.
   const [open, setOpen] = useState(false);
-  const afterSave = useAfterSave();
-  const [roleResult, submitRole, savingRole] = useActionState(
-    async (_: Result, form: FormData) => {
-      const result = await changeRole(form);
-      if (result.ok) {
-        setOpen(false);
-        afterSave();
-      }
-      return result;
-    },
-    null,
+  const detail = [
+    roleLabels[person.role],
+    person.isActive ? null : "switched off",
+    person.email,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const title = (
+    <span className="min-w-0 flex-1">
+      <span className="block truncate font-medium">
+        {person.fullName || "No name yet"}
+        {isSelf && (
+          <span className="ml-2 text-sm font-normal text-muted">(you)</span>
+        )}
+      </span>
+      <span className="block truncate text-sm text-muted">{detail}</span>
+    </span>
   );
-  const [activeResult, submitActive, savingActive] = useActionState(
-    async (_: Result, form: FormData) => {
-      const result = await setAccountActive(form);
-      if (result.ok) {
-        setOpen(false);
-        afterSave();
-      }
-      return result;
-    },
-    null,
-  );
-  const error = [roleResult, activeResult].find(
-    (result) => result && !result.ok,
-  );
-  const name = person.fullName || person.email || "?";
+
+  if (isSelf) {
+    return (
+      <li className="list-row">
+        <div className="-mx-5 flex min-h-16 items-center gap-3 px-5 py-3 sm:-mx-6 sm:px-6">
+          {title}
+        </div>
+      </li>
+    );
+  }
 
   return (
-    <li className="list-row py-4">
-      <div className="flex items-center gap-3">
-        <Initial
-          name={name}
-          className={`size-10 text-sm ${person.isActive ? "" : "opacity-40"}`}
-        />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">
-            {person.fullName || "No name yet"}
-            {isSelf && (
-              <span className="ml-2 text-sm font-normal text-muted">(you)</span>
-            )}
-          </p>
-          <p className="truncate text-sm text-muted">{person.email}</p>
-        </div>
-        <span
-          className={`shrink-0 rounded-badge px-2 py-1 text-xs font-medium ${person.isActive ? "bg-canvas" : "bg-canvas text-muted"}`}
+    <li className="list-row">
+      <div className="-mx-5 sm:-mx-6">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={`manage-${person.id}`}
+          onClick={() => setOpen((value) => !value)}
+          className={`${rowSummaryClass} w-full text-left`}
         >
-          {person.isActive
-            ? roleLabels[person.role]
-            : `${roleLabels[person.role]} · off`}
-        </span>
-        {!isSelf && (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={`manage-${person.id}`}
-            aria-label={`Manage ${name}`}
-            title="Manage"
-            onClick={() => setOpen((value) => !value)}
-            className={`flex size-9 shrink-0 items-center justify-center rounded-control transition-colors ${open ? "bg-ink text-white" : "text-muted hover:bg-canvas hover:text-ink"}`}
-          >
-            <NavIconSvg
-              icon="gear"
-              className={`size-[1.15rem] transition-transform duration-300 ${open ? "rotate-90" : ""}`}
-            />
-          </button>
+          {title}
+          <NavIconSvg
+            icon="chevronDown"
+            className={`size-5 shrink-0 text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          />
+        </button>
+
+        {open && (
+          <div id={`manage-${person.id}`} className={rowBodyClass}>
+            <ActionForm
+              action={changeRole}
+              submitLabel="Save"
+              className="max-w-lg space-y-4"
+              onSaved={() => setOpen(false)}
+            >
+              <input type="hidden" name="profileId" value={person.id} />
+              <Field label="Role">
+                <select
+                  name="role"
+                  defaultValue={person.role}
+                  className={inputClass}
+                >
+                  {assignableRoles.map((role) => (
+                    <option key={role} value={role}>
+                      {roleOptionLabel(role)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </ActionForm>
+            <ActionForm
+              action={setAccountActive}
+              submitLabel={
+                person.isActive ? "Switch off access" : "Switch access back on"
+              }
+              pendingLabel={
+                person.isActive ? "Switching off…" : "Switching on…"
+              }
+              variant="outline-dark"
+              className="mt-5 max-w-lg border-t border-line pt-5 [&_button]:w-full [&>div]:mt-0"
+              onSaved={() => setOpen(false)}
+            >
+              <input type="hidden" name="profileId" value={person.id} />
+              <input
+                type="hidden"
+                name="active"
+                value={person.isActive ? "false" : "true"}
+              />
+              <p className="mb-3 text-sm text-muted">
+                {person.isActive
+                  ? "They can't open the app until it's switched back on."
+                  : "They can open the app again with the role above."}
+              </p>
+            </ActionForm>
+          </div>
         )}
       </div>
-
-      {!isSelf && open && (
-        <div
-          id={`manage-${person.id}`}
-          className="mt-3 flex items-center gap-2 sm:pl-[3.25rem]"
-        >
-          <form
-            action={submitRole}
-            className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none"
-          >
-            <input type="hidden" name="profileId" value={person.id} />
-            <label className="sr-only" htmlFor={`role-${person.id}`}>
-              Role
-            </label>
-            <select
-              id={`role-${person.id}`}
-              name="role"
-              defaultValue={person.role}
-              className={`${inputBase} min-h-10 w-auto min-w-0 flex-1 py-0 text-sm sm:flex-none`}
-            >
-              {assignableRoles.map((role) => (
-                <option key={role} value={role}>
-                  {roleOptionLabel(role)}
-                </option>
-              ))}
-            </select>
-            <Button
-              type="submit"
-              variant="outline-dark"
-              disabled={savingRole}
-              className="min-h-10 px-4"
-            >
-              Save
-            </Button>
-          </form>
-          <form action={submitActive}>
-            <input type="hidden" name="profileId" value={person.id} />
-            <input
-              type="hidden"
-              name="active"
-              value={person.isActive ? "false" : "true"}
-            />
-            <Button
-              type="submit"
-              variant="outline-dark"
-              disabled={savingActive}
-              aria-label={person.isActive ? "Switch off" : "Switch on"}
-              title={person.isActive ? "Switch off" : "Switch on"}
-              className="min-h-10 px-3"
-            >
-              <NavIconSvg icon="power" className="size-[1.1rem]" />
-            </Button>
-          </form>
-        </div>
-      )}
-
-      {error && !error.ok && (
-        <p role="alert" className="mt-3 callout text-sm">
-          {error.error}
-        </p>
-      )}
     </li>
   );
 }

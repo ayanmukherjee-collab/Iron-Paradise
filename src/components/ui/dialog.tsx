@@ -22,12 +22,18 @@ export function Dialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // Start on the title, not the close button, so the box doesn't open
+      // with a focus ring on "close"; Tab still reaches everything.
+      heading.current?.focus();
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
@@ -43,7 +49,12 @@ export function Dialog({
     >
       <div className="p-5 sm:p-6">
         <div className="flex items-center gap-2">
-          <h2 id={titleId} className="min-w-0 flex-1 section-title">
+          <h2
+            id={titleId}
+            ref={heading}
+            tabIndex={-1}
+            className="min-w-0 flex-1 section-title outline-none"
+          >
             {title}
           </h2>
           {headerExtra}
@@ -51,7 +62,7 @@ export function Dialog({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex size-10 shrink-0 items-center justify-center rounded-control text-muted ring-1 ring-line transition-colors hover:bg-ink hover:text-white"
+            className="flex size-11 shrink-0 items-center justify-center rounded-control text-muted ring-1 ring-line transition-colors hover:bg-ink hover:text-white"
           >
             <NavIconSvg icon="close" className="size-5" />
           </button>

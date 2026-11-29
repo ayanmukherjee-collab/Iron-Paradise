@@ -6,6 +6,7 @@ import {
   finalCta,
   gym,
   hero,
+  hours,
   nav,
   quickActions,
   whatsappLink,
@@ -61,7 +62,7 @@ export function SiteHeader() {
  * Goku in front of a giant word and an orange ring: the figure is cut out,
  * so stacking order alone puts him in front. No motion, nothing on scroll.
  */
-export function Hero({ status }: { status: OpenStatus }) {
+export function Hero({ status }: { status: OpenStatus | null }) {
   return (
     <section
       aria-labelledby="hero-title"
@@ -154,15 +155,25 @@ function SideIcon({
   );
 }
 
-/** "Open now · till 10 PM" or "Closed · opens 4 PM", in India time. */
-export function StatusChip({ status }: { status: OpenStatus }) {
+/**
+ * "Open now · till 10 PM" or "Closed · opens 4 PM", in India time. Before the
+ * clock is known (prerendered HTML, first render) it shows the plain hours.
+ */
+export function StatusChip({ status }: { status: OpenStatus | null }) {
   return (
     <p className="inline-flex min-h-9 items-center gap-2 rounded-control bg-white/[0.08] px-3 text-sm font-semibold ring-1 ring-white/10">
       <span
         aria-hidden
-        className={`size-2.5 rounded-full ${status.open ? "bg-blaze" : "bg-smoke"}`}
+        className={`size-2.5 rounded-full ${status?.open ? "bg-blaze" : "bg-smoke"}`}
       />
-      {status.open ? (
+      {status === null ? (
+        <>
+          {hours.days}
+          <span className="font-medium text-mist">
+            {hours.rows.map((row) => row.slot).join(" · ")}
+          </span>
+        </>
+      ) : status.open ? (
         <>
           Open now
           <span className="font-medium text-mist">

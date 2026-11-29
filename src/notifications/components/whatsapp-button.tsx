@@ -12,7 +12,7 @@ const linkClass =
  * Opens WhatsApp with the reminder typed in and logs it as sent. A plain
  * link, so the browser opens WhatsApp straight from the tap (a link opened
  * later from script would be blocked as a pop-up); logging runs alongside.
- * `compact` draws only a send icon, for rows in a list.
+ * `compact` draws a small outline "WhatsApp" button, for rows in a list.
  */
 export function WhatsAppButton({
   href,
@@ -53,15 +53,18 @@ export function WhatsAppButton({
         title={compact ? "Send on WhatsApp" : undefined}
         className={
           compact
-            ? "flex size-11 shrink-0 items-center justify-center rounded-control bg-ink text-white transition-colors hover:bg-graphite"
+            ? "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control bg-white px-3 text-sm font-semibold ring-1 ring-line transition-colors hover:bg-ink hover:text-white"
             : `${linkClass} bg-ink text-white hover:bg-graphite`
         }
       >
         {compact ? (
-          <NavIconSvg
-            icon="send"
-            className={`size-5 ${pending ? "motion-safe:animate-pulse" : ""}`}
-          />
+          <>
+            <NavIconSvg
+              icon="send"
+              className={`size-4 ${pending ? "motion-safe:animate-pulse" : ""}`}
+            />
+            WhatsApp
+          </>
         ) : pending ? (
           "Logging…"
         ) : (

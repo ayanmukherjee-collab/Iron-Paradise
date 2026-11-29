@@ -134,7 +134,7 @@ export function MemberPicker<T extends PickableMember>({
                   >
                     <Initial
                       name={member.fullName}
-                      className="size-9 text-sm"
+                      className="size-10 text-sm"
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">
