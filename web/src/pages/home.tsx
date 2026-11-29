@@ -160,6 +160,16 @@ function StaffHome({ viewer }: { viewer: Viewer }) {
 
           return (
             <div className="mt-2 grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <TodayCard
+                className="col-span-2"
+                inToday={visits.length}
+                current={current}
+                morning={morning}
+                evening={evening}
+                batches={batches}
+                openNow={batchAt(new Date(), batches)}
+                href="/app/attendance"
+              />
               {needs.length > 0 && (
                 <section aria-labelledby="needs-you" className="col-span-2">
                   <h2 id="needs-you" className="section-title">
@@ -172,16 +182,6 @@ function StaffHome({ viewer }: { viewer: Viewer }) {
                   </ul>
                 </section>
               )}
-              <TodayCard
-                className="col-span-2"
-                inToday={visits.length}
-                current={current}
-                morning={morning}
-                evening={evening}
-                batches={batches}
-                openNow={batchAt(new Date(), batches)}
-                href="/app/attendance"
-              />
               {seesFees && (
                 <MoneyCards
                   monthLabel={shortMonth(thisMonth)}

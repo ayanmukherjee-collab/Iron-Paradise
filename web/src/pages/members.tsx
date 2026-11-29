@@ -1,13 +1,14 @@
 // Mirrors src/app/app/members/page.tsx.
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Form, useSearchParams } from "react-router";
+import Link from "@/components/ui/link";
 import { NavIconSvg } from "@/components/nav/nav-icons";
 import { inputBase } from "@/components/ui/field";
-import Link from "@/components/ui/link";
-import { LinkRow } from "@/components/ui/link-row";
+import { iconButton } from "@/components/ui/viz";
 import { formatShortDate, todayAtGym } from "@/lib/dates";
-import type { MembershipStatus } from "@/members/billing";
-import { joinParts, moneyWords } from "@/payments/components/money-words";
+import { formatPaise } from "@/lib/money";
+import { StatusBadge } from "@/members/components/status-badge";
+import { standingLabels } from "@/payments/describe";
 import { useViewer, viewerCan } from "../auth/viewer";
 import { listMembers, type MemberSummary } from "../data/members";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
@@ -40,13 +41,6 @@ const filters = {
 
 type FilterKey = keyof typeof filters;
 
-const statusLabels: Record<MembershipStatus, string> = {
-  active: "Active",
-  frozen: "Frozen",
-  free: "Free",
-  inactive: "Inactive",
-};
-
 // Only owners and managers see who owes what; trainers get the rest.
 const paymentFilters = new Set<FilterKey>(["overdue", "due"]);
 
@@ -68,32 +62,17 @@ function matchesSearch(member: MemberSummary, query: string): boolean {
 export function MembersPage() {
   const viewer = useViewer();
   useTitle("Members");
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const seesPayments = viewerCan(viewer, "payments.viewSheet");
   const filterKeys = (Object.keys(filters) as FilterKey[]).filter(
     (key) => seesPayments || !paymentFilters.has(key),
   );
+  const query = (params.get("q") ?? "").trim().slice(0, 60);
   const wanted = params.get("filter");
   const filter: FilterKey =
     wanted && filterKeys.includes(wanted as FilterKey)
       ? (wanted as FilterKey)
       : "current";
-  // The list follows the box as it's typed in. The address keeps a copy, so
-  // coming back from a member (or pressing Go) finds the same list.
-  const [text, setText] = useState(() => (params.get("q") ?? "").slice(0, 60));
-  const query = text.trim();
-  const search = (value: string) => {
-    setText(value);
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (value.trim()) next.set("q", value.trim());
-        else next.delete("q");
-        return next;
-      },
-      { replace: true, preventScrollReset: true },
-    );
-  };
 
   const state = useLoad(() => listMembers(viewer), [viewer.userId], "members");
   const everyone = state.status === "ready" ? state.data : [];
@@ -106,11 +85,6 @@ export function MembersPage() {
   ) as Record<FilterKey, number>;
   const showAll = params.get("show") === "all";
   const drawn = showAll ? shown : shown.slice(0, firstRows);
-  // Empty filters stay out of the way, unless one is picked.
-  const chips = filterKeys.filter(
-    (key) =>
-      key === "current" || key === "all" || key === filter || counts[key] > 0,
-  );
 
   return (
     <section>
@@ -119,92 +93,142 @@ export function MembersPage() {
         {viewerCan(viewer, "members.edit") && (
           <Link
             href="/app/members/new"
-            className="btn-dark min-h-11 shrink-0 gap-1.5 px-4"
+            aria-label="Add member"
+            title="Add member"
+            className={`${iconButton} bg-ink text-white hover:bg-graphite`}
           >
             <NavIconSvg icon="plus" className="size-5" />
-            Add member
           </Link>
         )}
       </header>
 
-      <Form role="search" className="relative mt-5">
-        <input type="hidden" name="filter" value={filter} />
-        <label className="sr-only" htmlFor="member-search">
-          Search members
-        </label>
-        <NavIconSvg
-          icon="search"
-          className="pointer-events-none absolute top-1/2 left-3.5 size-[1.1rem] -translate-y-1/2 text-muted"
+      <div className="relative mt-5">
+        <Form role="search">
+          <input type="hidden" name="filter" value={filter} />
+          <label className="sr-only" htmlFor="member-search">
+            Search members
+          </label>
+          <NavIconSvg
+            icon="search"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-[1.1rem] -translate-y-1/2 text-muted"
+          />
+          <input
+            id="member-search"
+            name="q"
+            type="search"
+            defaultValue={query}
+            placeholder="Name, phone or member ID"
+            className={`${inputBase} pr-14 pl-10`}
+          />
+        </Form>
+        <FilterMenu
+          keys={filterKeys}
+          current={filter}
+          counts={counts}
+          query={query}
         />
-        <input
-          id="member-search"
-          name="q"
-          type="search"
-          value={text}
-          onChange={(event) => search(event.target.value)}
-          maxLength={60}
-          placeholder="Name, phone or member ID"
-          className={`${inputBase} pr-4 pl-10`}
-        />
-      </Form>
-
-      <div
-        role="group"
-        aria-label="Filter members"
-        className="-mx-4 mt-3 [scrollbar-width:none] overflow-x-auto px-4 sm:mx-0 sm:px-0"
-      >
-        <div className="flex gap-2">
-          {chips.map((key) => (
-            <Link
-              key={key}
-              href={{ query: { filter: key, ...(query ? { q: query } : {}) } }}
-              aria-current={key === filter ? "page" : undefined}
-              className="chip"
-            >
-              {filters[key].label}
-              <span
-                className={`tabular-nums ${key === filter ? "text-white/60" : "text-muted"}`}
-              >
-                {counts[key]}
-              </span>
-            </Link>
-          ))}
-        </div>
       </div>
+
+      {filter !== "current" && (
+        <p className="mt-3 flex items-center gap-2 px-1 text-sm text-muted">
+          Showing
+          <span className="font-semibold text-ink">
+            {filters[filter].label}
+          </span>
+          <span className="tabular-nums">{counts[filter]}</span>
+          <Link
+            href={{
+              pathname: "/app/members",
+              query: query ? { q: query } : {},
+            }}
+            aria-label="Clear the filter"
+            title="Clear the filter"
+            className="ml-auto flex size-8 items-center justify-center rounded-control transition-colors hover:bg-ink hover:text-white"
+          >
+            <NavIconSvg icon="close" className="size-4" />
+          </Link>
+        </p>
+      )}
 
       {state.status !== "ready" ? (
         <div className="mt-4">
           <Loaded state={state}>{() => null}</Loaded>
         </div>
       ) : shown.length === 0 ? (
-        <div className="mt-4 rounded-card bg-white p-6 text-center text-muted shadow-card">
-          <p>{everyone.length === 0 ? "No members yet" : "No match"}</p>
-          {text && (
-            <button
-              type="button"
-              onClick={() => search("")}
-              className="mt-3 btn-chip min-h-11"
-            >
-              Clear search
-            </button>
-          )}
-        </div>
+        <p className="mt-4 rounded-card bg-white p-6 text-center text-muted shadow-card">
+          {everyone.length === 0 ? "No members yet" : "No match"}
+        </p>
       ) : (
         <ul className="mt-4 list-card">
           {drawn.map((member) => (
-            <LinkRow
-              key={member.id}
-              href={`/app/members/${member.id}`}
-              title={member.fullName}
-              detail={
-                <>
-                  {joinParts(memberParts(member, today))}
-                  {!member.hasAccount && (
-                    <span className="sr-only">, no app account</span>
+            <li key={member.id} className="list-row">
+              <Link
+                href={`/app/members/${member.id}`}
+                className="-mx-5 flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-canvas/50 sm:-mx-6 sm:px-6"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate font-semibold">{member.fullName}</p>
+                    {!member.hasAccount && (
+                      <span className="sr-only">, no app account</span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+                    <span className="font-mono text-xs text-ink">
+                      {member.memberCode}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {member.lastVisit
+                        ? member.lastVisit === today
+                          ? "In today"
+                          : `Last in ${formatShortDate(member.lastVisit, today)}`
+                        : "—"}
+                    </span>
+                    {member.goneQuiet && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>Gone quiet</span>
+                      </>
+                    )}
+                  </p>
+                </div>
+                {/* Active is the norm, so only other states get a badge. */}
+                <div className="flex shrink-0 items-center gap-2">
+                  {member.status !== "active" && (
+                    <StatusBadge status={member.status} />
                   )}
-                </>
-              }
-            />
+                  {member.owedPaise > 0 ? (
+                    <span className="rounded-badge bg-ink px-2 py-1 text-xs font-semibold text-white tabular-nums">
+                      <span className="sr-only">Owes </span>
+                      {formatPaise(member.owedPaise)}
+                    </span>
+                  ) : member.standing === "paid" ? (
+                    <span
+                      role="img"
+                      aria-label={standingLabels.paid}
+                      title={standingLabels.paid}
+                      className="flex size-6 items-center justify-center rounded-full bg-canvas"
+                    >
+                      <NavIconSvg icon="check" className="size-3.5" />
+                    </span>
+                  ) : member.standing === "due" ? (
+                    <span
+                      role="img"
+                      aria-label={standingLabels.due}
+                      title={standingLabels.due}
+                      className="flex size-6 items-center justify-center"
+                    >
+                      <span className="size-2 rounded-full bg-ink" />
+                    </span>
+                  ) : null}
+                </div>
+                <NavIconSvg
+                  icon="chevronRight"
+                  className="size-4 shrink-0 text-muted"
+                />
+              </Link>
+            </li>
           ))}
         </ul>
       )}
@@ -224,23 +248,88 @@ export function MembersPage() {
 }
 
 /**
- * A member's line under their name, in words: what they owe (the one part
- * in ink), then status, gone quiet and last visit, with their code last so
- * it's the part a narrow phone cuts off.
+ * The funnel at the right of the search box: opens the list of filters,
+ * each with its count. Dark while a filter other than Current is on.
  */
-function memberParts(member: MemberSummary, today: string): ReactNode[] {
-  const parts: ReactNode[] = [
-    moneyWords({ ...member, frozen: member.status === "frozen" }, today),
-  ];
-  if (member.status !== "active") parts.push(statusLabels[member.status]);
-  if (member.goneQuiet) parts.push("Gone quiet");
-  parts.push(
-    member.lastVisit
-      ? member.lastVisit === today
-        ? "In today"
-        : `Last in ${formatShortDate(member.lastVisit, today)}`
-      : "No visits yet",
+function FilterMenu({
+  keys,
+  current,
+  counts,
+  query,
+}: {
+  keys: FilterKey[];
+  current: FilterKey;
+  counts: Record<FilterKey, number>;
+  query: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const filtered = current !== "current";
+
+  // A tap outside or Escape closes it.
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) =>
+      event.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={root} className="absolute top-1/2 right-1.5 -translate-y-1/2">
+      <button
+        type="button"
+        aria-label="Filter members"
+        title="Filter"
+        aria-expanded={open}
+        aria-controls="member-filters"
+        onClick={() => setOpen((was) => !was)}
+        className={`flex size-9 items-center justify-center rounded-control transition-colors ${
+          open || filtered
+            ? "bg-ink text-white"
+            : "text-muted hover:bg-canvas hover:text-ink"
+        }`}
+      >
+        <NavIconSvg icon="funnel" className="size-[1.1rem]" />
+      </button>
+      {open && (
+        <nav
+          id="member-filters"
+          aria-label="Filter members"
+          className="absolute top-full right-0 z-30 mt-2 w-60 origin-top-right rounded-tile bg-white p-1.5 shadow-float ring-1 ring-line motion-safe:animate-drop"
+        >
+          <p className="px-3 pt-2 pb-1 text-xs font-medium text-muted">Show</p>
+          <ul>
+            {keys.map((key) => (
+              <li key={key}>
+                <Link
+                  href={{
+                    query: { filter: key, ...(query ? { q: query } : {}) },
+                  }}
+                  aria-current={key === current ? "page" : undefined}
+                  onClick={() => setOpen(false)}
+                  className="flex min-h-11 items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors hover:bg-canvas"
+                >
+                  <span className="flex-1">{filters[key].label}</span>
+                  <span className="text-muted tabular-nums">{counts[key]}</span>
+                  <span className="flex size-4 items-center justify-center">
+                    {key === current && (
+                      <NavIconSvg icon="check" className="size-4" />
+                    )}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+    </div>
   );
-  parts.push(member.memberCode);
-  return parts;
 }

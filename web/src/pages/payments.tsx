@@ -1,5 +1,4 @@
 // Mirrors src/app/app/payments/page.tsx.
-import { useMemo } from "react";
 import { todayAtGym } from "@/lib/dates";
 import { ExportMenu } from "@/payments/components/export-menu";
 import {
@@ -51,10 +50,6 @@ function PaymentsView({
   claims: PendingClaim[];
 }) {
   const today = todayAtGym();
-  const waiting = useMemo(
-    () => new Set(claims.map((claim) => claim.memberId)),
-    [claims],
-  );
   const thisMonth = today.slice(0, 7);
   // ₹0 members are left out of payments altogether.
   const rows = allRows.filter((row) => row.feePaise !== 0);
@@ -86,7 +81,7 @@ function PaymentsView({
       </div>
 
       <div className="mt-4">
-        <PaymentSheet rows={rows} today={today} claimMemberIds={waiting} />
+        <PaymentSheet rows={rows} today={today} />
       </div>
     </>
   );

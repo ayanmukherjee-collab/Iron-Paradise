@@ -1,10 +1,10 @@
 "use client";
 
-// The payments list (brief §4.5): one row per member, with their money in
-// words under their name (the same words as the Members list). Anyone who
-// owes gets a Record button that opens the record-payment form. Rows arrive
-// already computed from the ledger; TanStack Table only sorts and searches
-// them here.
+// The payments list (brief §4.5): one row per member with what they last
+// paid, when, and when the next fee falls due. Anyone who owes money gets a
+// black box with the amount, which opens the record-payment form. Rows
+// arrive already computed from the ledger on the server; TanStack Table only
+// sorts and searches them here.
 import {
   columnFilteringFeature,
   createColumnHelper,
@@ -20,13 +20,12 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import Link from "@/components/ui/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { NavIconSvg } from "@/components/nav/nav-icons";
 import { inputBase } from "@/components/ui/field";
 import { Menu, MenuHeading, MenuOption } from "@/components/ui/menu";
 import { formatShortDate, type IsoDate } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
-import { joinParts, moneyWords } from "@/payments/components/money-words";
 import { standingLabels } from "@/payments/describe";
 import type { Standing } from "@/payments/ledger";
 import type { SheetRow } from "@/payments/queries";
@@ -57,28 +56,12 @@ const columns = helper.columns([
   helper.accessor("lastPaidKey", { sortFn: "text" }),
 ]);
 
-const sortOptions: {
-  id: string;
-  label: string;
-  desc: boolean;
-  /** How the count line above the list names this order. */
-  note: string;
-}[] = [
-  { id: "owedPaise", label: "Most owed", desc: true, note: "most owed first" },
-  { id: "fullName", label: "Name, A to Z", desc: false, note: "A to Z" },
-  {
-    id: "nextDueKey",
-    label: "Next due, soonest",
-    desc: false,
-    note: "next due first",
-  },
-  {
-    id: "lastPaidKey",
-    label: "Paid most recently",
-    desc: true,
-    note: "latest payment first",
-  },
-  { id: "memberCode", label: "Member ID", desc: false, note: "by member ID" },
+const sortOptions: { id: string; label: string; desc: boolean }[] = [
+  { id: "fullName", label: "Name, A to Z", desc: false },
+  { id: "owedPaise", label: "Most owed", desc: true },
+  { id: "nextDueKey", label: "Next due, soonest", desc: false },
+  { id: "lastPaidKey", label: "Paid most recently", desc: true },
+  { id: "memberCode", label: "Member ID", desc: false },
 ];
 
 type StandingFilter = Standing | "all" | "inactive";
@@ -101,17 +84,13 @@ function keepRow(row: SheetRow, filter: StandingFilter): boolean {
 export function PaymentSheet({
   rows,
   today,
-  claimMemberIds,
 }: {
   rows: SheetRow[];
   today: IsoDate;
-  /** Members with a UPI payment waiting in "To confirm". */
-  claimMemberIds?: Set<string>;
 }) {
   const [filter, setFilter] = useState<StandingFilter>("all");
-  // Owers first; ties keep the A to Z order the rows arrive in.
   const [sorting, setSorting] = useState<SortingState>([
-    { id: "owedPaise", desc: true },
+    { id: "fullName", desc: false },
   ]);
   const [globalFilter, setGlobalFilter] = useState("");
   // Stable between renders so the table keeps its row models. Members with
@@ -189,109 +168,144 @@ export function PaymentSheet({
         className="-mx-4 mt-3 [scrollbar-width:none] overflow-x-auto px-4 sm:mx-0 sm:px-0"
       >
         <div className="flex gap-2">
-          {standingFilters.map(({ key, label }) => {
-            const count = rows.filter((row) => keepRow(row, key)).length;
-            // An empty filter is hidden unless it's the one picked.
-            if (key !== "all" && count === 0 && filter !== key) return null;
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={filter === key}
-                onClick={() => setFilter(key)}
-                className="chip"
+          {standingFilters.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+              className="chip"
+            >
+              {label}
+              <span
+                className={`tabular-nums ${filter === key ? "text-white/60" : "text-muted"}`}
               >
-                {label}
-                <span
-                  className={`tabular-nums ${filter === key ? "text-white/60" : "text-muted"}`}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
+                {rows.filter((row) => keepRow(row, key)).length}
+              </span>
+            </button>
+          ))}
         </div>
       </div>
 
-      <p className="mt-3 px-1 text-sm text-muted tabular-nums">
-        {shown.length} {shown.length === 1 ? "member" : "members"},{" "}
-        {sortedBy.note}
-      </p>
-
       {shown.length === 0 ? (
-        <div className="mt-3 rounded-card bg-white p-6 text-center shadow-card">
-          <p className="text-muted">
-            {globalFilter.trim()
-              ? `No one matches "${globalFilter.trim()}"`
-              : "No members with a fee yet"}
-          </p>
-          {globalFilter && (
-            <button
-              type="button"
-              onClick={() => setGlobalFilter("")}
-              className="mt-3 btn-chip"
-            >
-              Clear search
-            </button>
-          )}
-        </div>
+        <p className="mt-4 rounded-card bg-white p-6 text-center text-muted shadow-card">
+          No match
+        </p>
       ) : (
-        <ul aria-label="Members and what they owe" className="mt-3 list-card">
-          {shown.map(({ original: row }) => (
-            <li
-              key={row.memberId}
-              className="relative flex min-h-16 items-center gap-3 list-row py-3 transition-colors hover:bg-canvas/50"
-            >
-              <span className="min-w-0 flex-1">
-                <Link
-                  href={`/app/members/${row.memberId}`}
-                  className="block truncate font-medium after:absolute after:inset-0 after:content-['']"
+        <div className="mt-4 overflow-hidden rounded-card bg-white shadow-card">
+          <table className="w-full text-sm">
+            <caption className="sr-only">
+              Each member&apos;s last payment and next due date. Amounts owed
+              open the record-payment form.
+            </caption>
+            <thead>
+              <tr className="text-left text-xs font-medium whitespace-nowrap text-muted">
+                <th scope="col" className="py-3 pr-2 pl-4 sm:pl-6">
+                  Member
+                </th>
+                <th scope="col" className="px-2 py-3 text-right">
+                  Payment
+                </th>
+                <th scope="col" className="px-2 py-3">
+                  Paid on
+                </th>
+                <th scope="col" className="py-3 pr-4 pl-2 sm:pr-6">
+                  Next due
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(({ original: row }) => (
+                <tr
+                  key={row.memberId}
+                  className="border-t border-line transition-colors hover:bg-canvas/40"
                 >
-                  {row.fullName}
-                </Link>
-                <span className="block truncate text-sm text-muted">
-                  {joinParts(
-                    rowParts(row, today, !!claimMemberIds?.has(row.memberId)),
-                  )}
-                </span>
-              </span>
-              {row.owedPaise > 0 ? (
-                <Link
-                  href={`/app/members/${row.memberId}/pay`}
-                  aria-label={`Record a payment for ${row.fullName}`}
-                  className="relative z-10 btn-chip shrink-0 px-3"
-                >
-                  Record
-                </Link>
-              ) : (
-                <NavIconSvg
-                  icon="chevronRight"
-                  className="size-5 shrink-0 text-muted"
-                />
-              )}
-            </li>
-          ))}
-        </ul>
+                  <th
+                    scope="row"
+                    className="w-full max-w-0 py-3 pr-2 pl-4 text-left font-normal sm:pl-6"
+                  >
+                    <Link
+                      href={`/app/members/${row.memberId}`}
+                      className="block truncate font-semibold hover:underline hover:underline-offset-4"
+                    >
+                      {row.fullName}
+                    </Link>
+                    <span className="font-mono text-xs text-muted">
+                      {row.memberCode}
+                    </span>
+                  </th>
+                  <td className="px-2 py-3 text-right whitespace-nowrap">
+                    <PaymentCell row={row} />
+                  </td>
+                  <td className="px-2 py-3 whitespace-nowrap text-muted tabular-nums">
+                    {row.lastPayment
+                      ? tableDate(row.lastPayment.paidOn, today)
+                      : "—"}
+                  </td>
+                  <td className="py-3 pr-4 pl-2 whitespace-nowrap tabular-nums sm:pr-6">
+                    <NextDue row={row} today={today} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {shown.length < data.length && (
+        <p className="mt-3 text-center text-xs text-muted tabular-nums">
+          {shown.length} / {data.length}
+        </p>
       )}
     </div>
   );
 }
 
-/**
- * A row's line under the name: what they owe (in ink), their status, a UPI
- * payment waiting, their last payment, and their code last, so it's the
- * part a narrow phone cuts off.
- */
-function rowParts(row: Row, today: IsoDate, upiWaiting: boolean): ReactNode[] {
-  return [
-    row.isActive ? moneyWords(row, today, { paidUp: true }) : null,
-    !row.isActive ? "Inactive" : row.frozen ? "Frozen" : null,
-    upiWaiting ? (
-      <span className="font-medium text-ink">UPI payment to confirm</span>
-    ) : null,
-    row.lastPayment
-      ? `Last paid ${formatPaise(row.lastPayment.amountPaise)} on ${formatShortDate(row.lastPayment.paidOn, today)}`
-      : "No payments yet",
-    row.memberCode,
-  ];
+function PaymentCell({ row }: { row: Row }) {
+  if (row.owedPaise > 0) {
+    return (
+      <Link
+        href={`/app/members/${row.memberId}/pay`}
+        aria-label={`${formatPaise(row.owedPaise)} owed by ${row.fullName}. Record a payment`}
+        className="inline-flex rounded-control bg-ink px-2.5 py-1.5 font-semibold text-white tabular-nums transition-colors hover:bg-graphite"
+      >
+        {formatPaise(row.owedPaise)}
+      </Link>
+    );
+  }
+  if (row.standing === "free") return <span className="text-muted">Free</span>;
+  if (!row.lastPayment) return <span className="text-muted">—</span>;
+  return (
+    <span
+      className={`font-medium tabular-nums ${row.isActive ? "" : "text-muted"}`}
+    >
+      {formatPaise(row.lastPayment.amountPaise)}
+    </span>
+  );
+}
+
+function NextDue({ row, today }: { row: Row; today: IsoDate }) {
+  if (!row.nextDue) return <span className="text-muted">—</span>;
+  const soon = row.standing === "due";
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 ${soon ? "font-semibold" : ""}`}
+    >
+      {soon && (
+        <span
+          aria-label="Due soon"
+          role="img"
+          className="size-1.5 rounded-full bg-ink"
+        />
+      )}
+      {tableDate(row.nextDue, today)}
+    </span>
+  );
+}
+
+/** "12 Mar", or "12 Mar 27" in another year: short, so names keep the room. */
+function tableDate(date: IsoDate, today: IsoDate): string {
+  const text = formatShortDate(date, today);
+  return date.slice(0, 4) === today.slice(0, 4)
+    ? text
+    : `${text.slice(0, -4)}${text.slice(-2)}`;
 }
