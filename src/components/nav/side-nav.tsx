@@ -77,7 +77,7 @@ export function SideNav({
         )}
       </nav>
       <div className="mt-4 flex items-center gap-3 rounded-tile bg-canvas p-2 pl-3">
-        <Initial name={person.name} />
+        <Initial name={person.name} className="size-10 bg-white! text-sm" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{person.name}</p>
           <p className="truncate text-xs text-muted">{person.role}</p>
@@ -87,7 +87,7 @@ export function SideNav({
             type="submit"
             aria-label="Sign out"
             title="Sign out"
-            className="flex size-10 items-center justify-center rounded-control text-muted transition-colors hover:bg-white hover:text-ink"
+            className="flex size-11 items-center justify-center rounded-control text-muted transition-colors hover:bg-white hover:text-ink"
           >
             <NavIconSvg icon="signOut" className="size-5" />
           </button>
@@ -99,7 +99,7 @@ export function SideNav({
 
 export function Initial({
   name,
-  className = "size-9 text-sm",
+  className = "size-10 text-sm",
 }: {
   name: string;
   className?: string;
@@ -107,7 +107,7 @@ export function Initial({
   return (
     <span
       aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center rounded-control bg-ink font-semibold text-white ${className}`}
+      className={`flex shrink-0 items-center justify-center rounded-control bg-canvas font-semibold text-ink ${className}`}
     >
       {name.trim().charAt(0).toUpperCase() || "?"}
     </span>

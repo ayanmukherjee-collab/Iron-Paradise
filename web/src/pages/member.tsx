@@ -1,18 +1,16 @@
 // Mirrors src/app/app/members/[id]/page.tsx.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { VisitCharts } from "@/attendance/components/visit-charts";
-import { roleLabels, type Role } from "@/auth/permissions";
+import { roleLabels } from "@/auth/permissions";
 import { memberAccountRoles } from "@/auth/roles";
 import { NavIconSvg } from "@/components/nav/nav-icons";
-import { ActionForm } from "@/components/ui/action-form";
-import { useAfterSave } from "@/components/ui/after-save";
+import { ActionForm, messageOf } from "@/components/ui/action-form";
 import { BackLink } from "@/components/ui/back-link";
-import { Dialog } from "@/components/ui/dialog";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Checkbox, Field, inputClass } from "@/components/ui/field";
 import Link from "@/components/ui/link";
-import { Tabs, type Tab } from "@/components/ui/tabs";
+import { Row } from "@/components/ui/setting-row";
 import { gym } from "@/content/landing";
 import {
   formatDate,
@@ -48,8 +46,11 @@ import {
 } from "../data/members";
 import { getMemberPayments, type MemberPayments } from "../data/payments";
 import { Loaded, useLoad, useTitle } from "../data/use-load";
-import { MemberPricingForm } from "./member-pricing";
+import { MemberFeeRow } from "./member-pricing";
 import { NotFound } from "./not-found";
+
+/** The Manage rows: one open at a time, apart from the Settings rows. */
+const ROW_GROUP = "member-row";
 
 export function MemberPage() {
   const { id = "" } = useParams();
@@ -107,218 +108,81 @@ function MemberView({
   const owes = (ledger?.owedPaise ?? 0) > 0;
   // A removed member can pay too: that payment makes them a member again.
   const canPay = canRecord && (ledger !== null || !membership);
-  const [actionsOpen, setActionsOpen] = useState(false);
-
-  const actionTabs: Tab[] = [
-    ...(canEdit
-      ? [
-          {
-            id: "details",
-            label: "Details",
-            content: <DetailsForm detail={detail} />,
-          },
-        ]
-      : []),
-    ...(canEditMembership && membership
-      ? [
-          {
-            id: "fee",
-            label: "Fee",
-            content: <MemberPricingForm detail={detail} />,
-          },
-        ]
-      : []),
-    ...(canEditMembership && membership && payments
-      ? [
-          {
-            id: "due",
-            label: "Due",
-            content: <DueDateForm detail={detail} dueOn={payments.dueToMove} />,
-          },
-        ]
-      : []),
-    ...(canEditMembership && membership
-      ? [
-          {
-            id: "freeze",
-            label: membership.activeFreeze ? "Unfreeze" : "Freeze",
-            content: <FreezeControls detail={detail} today={today} />,
-          },
-        ]
-      : []),
-  ];
-  const hasActions = actionTabs.length > 0 || canDelete;
   const showMarkIn = canMark && status !== "inactive" && !inToday;
+  const showInToday = canMark && inToday;
+  const freeze = membership ? openFreeze(membership.freezes, today) : null;
 
-  return (
-    <article className="space-y-4">
-      <header className="page-header">
-        <BackLink href="/app/members" label="Members" className="mb-1" />
-        <div className="flex items-center gap-3">
-          <h1 className="min-w-0 flex-1 page-title break-words">
-            {member.fullName}
-          </h1>
-          {hasActions && (
-            <button
-              type="button"
-              onClick={() => setActionsOpen(true)}
-              aria-label="Account actions"
-              title="Account actions"
-              className="flex size-11 shrink-0 items-center justify-center rounded-control bg-white text-ink shadow-card ring-1 ring-line transition-colors hover:bg-ink hover:text-white"
-            >
-              <NavIconSvg icon="gear" className="size-5" />
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* Who they are and where they stand, at a glance. */}
-      <section className="card p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-              <span className="font-mono text-ink">{member.memberCode}</span>
-              <a
-                href={whatsAppLink(
-                  member.phone,
-                  `Hi ${firstName(member.fullName)}, `,
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline decoration-line underline-offset-4 hover:text-ink hover:decoration-ink"
-              >
-                {formatMobile(member.phone)}
-              </a>
-            </p>
-            <p className="mt-1 truncate text-sm text-muted">
-              {detail.accountEmail ??
-                (member.profileId
-                  ? "App account linked"
-                  : member.pendingEmail
-                    ? `Waiting for ${member.pendingEmail}`
-                    : "No app account yet")}
-            </p>
-          </div>
-          <StatusBadge status={status} />
-        </div>
-
-        <dl
-          className={`mt-5 grid gap-2 ${payments ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)]" : "grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]"}`}
+  // Everything that changes the member, as rows of one list. Each row keeps
+  // the check its form had before.
+  const rows: { key: string; row: ReactNode }[] = [];
+  if (canEdit) {
+    rows.push({
+      key: "details",
+      row: (
+        <Row
+          title="Name and phone"
+          detail={`${formatMobile(member.phone)} · ${reminderText(member)}`}
+          group={ROW_GROUP}
         >
-          {payments && (
-            <Stat
-              label="Payment"
-              dark={owes}
-              value={
-                owes
-                  ? formatPaise(ledger!.owedPaise)
-                  : ledger
-                    ? standingLabels[ledger.standing]
-                    : "—"
-              }
-              note={
-                owes
-                  ? "Owed"
-                  : ledger?.nextUnpaid
-                    ? `Next ${formatShortDate(ledger.nextUnpaid.dueOn, today)}`
-                    : status === "frozen"
-                      ? "On hold"
-                      : undefined
-              }
-            />
-          )}
-          <Stat
-            label="Membership"
-            value={
-              !membership
-                ? "Ended"
-                : membership.feePaise === null
-                  ? (membership.planName ?? "Current")
-                  : membership.feePaise === 0
-                    ? "Free"
-                    : formatPaise(membership.feePaise)
-            }
-            note={
-              membership
-                ? membership.feePaise
-                  ? "A month"
-                  : `Since ${formatShortDate(membership.startsOn, today)}`
-                : undefined
-            }
-          />
-          <TypeStat
-            memberId={member.id}
-            role={detail.accountRole}
-            canChange={canChangeType && !!member.profileId}
-          />
-        </dl>
-
-        {membership?.activeFreeze && (
-          <p className="mt-3 callout text-sm">
-            Frozen from {formatDate(membership.activeFreeze.startsOn)}
-            {membership.activeFreeze.endsOn
-              ? ` to ${formatDate(membership.activeFreeze.endsOn)}`
-              : " →"}
-          </p>
-        )}
-        {(ledger?.creditMonths ?? 0) > 0 && (
-          <p className="mt-3 callout text-sm">
-            {ledger!.creditMonths}{" "}
-            {ledger!.creditMonths === 1 ? "month" : "months"} paid, starting
-            when the freeze ends
-          </p>
-        )}
-
-        {(canPay || showMarkIn) && (
-          <div className="mt-4 flex gap-2">
-            {canPay && (
-              <Link
-                href={`/app/members/${member.id}/pay`}
-                className="btn-dark flex-1 px-4 whitespace-nowrap sm:flex-none"
-              >
-                Record payment
-              </Link>
-            )}
-            {showMarkIn && (
-              <ActionForm
-                action={markAttendance}
-                submitLabel="Mark in today"
-                pendingLabel="Marking…"
-                variant="outline-dark"
-                className="flex-1 sm:flex-none [&_button]:w-full [&_button]:px-4 [&_button]:whitespace-nowrap [&>div]:mt-0"
-              >
-                <input type="hidden" name="memberId" value={member.id} />
-              </ActionForm>
-            )}
-          </div>
-        )}
-      </section>
-
-      {!membership && canEdit && (
-        <section className="card-section">
-          <h2 className="section-title">Start a new membership</h2>
-          <ActionForm
-            action={reactivateMember}
-            submitLabel="Reactivate"
-            className="mt-5 max-w-lg space-y-4"
-          >
-            <input type="hidden" name="memberId" value={member.id} />
-            <NewMembershipFields today={today} />
-          </ActionForm>
-        </section>
-      )}
-
-      {canLink && (
-        <Disclosure
+          <DetailsForm detail={detail} />
+        </Row>
+      ),
+    });
+  }
+  if (canEditMembership && membership) {
+    rows.push({
+      key: "fee",
+      row: <MemberFeeRow detail={detail} group={ROW_GROUP} />,
+    });
+  }
+  if (canEditMembership && membership && payments) {
+    rows.push({
+      key: "due",
+      row: (
+        <Row
+          title="Next due date"
+          detail={
+            payments.dueToMove ? formatDate(payments.dueToMove) : "Not set"
+          }
+          group={ROW_GROUP}
+        >
+          <DueDateForm detail={detail} dueOn={payments.dueToMove} />
+        </Row>
+      ),
+    });
+  }
+  if (canEditMembership && membership) {
+    rows.push({
+      key: "freeze",
+      row: (
+        <Row
+          title={freeze ? "End the freeze" : "Freeze membership"}
+          detail={
+            freeze
+              ? freezeText(freeze, today)
+              : "Pause their months while they're away"
+          }
+          group={ROW_GROUP}
+        >
+          <FreezeControls detail={detail} today={today} />
+        </Row>
+      ),
+    });
+  }
+  if (canLink) {
+    rows.push({
+      key: "account",
+      row: (
+        <Row
           title="App account"
-          summary={accountSummary(detail)}
-          icon="user"
+          detail={accountSummary(detail)}
+          group={ROW_GROUP}
         >
           <AccountForm detail={detail} guests={guests} />
           {!member.profileId && member.isActive && (
             <div className="mt-6 border-t border-line pt-5">
               <h3 className="font-semibold tracking-tight">
-                Or send a claim link
+                Or send a link on WhatsApp
               </h3>
               <p className="mt-1 text-sm text-muted">
                 They tap it and sign in with any Google account.
@@ -337,63 +201,288 @@ function MemberView({
               </div>
             </div>
           )}
-        </Disclosure>
-      )}
-
-      {payments && (
-        <RecentPayments
-          earlier={detail.earlier.payments}
-          history={payments.history}
-          canVoid={viewerCan(viewer, "payments.void")}
-          today={today}
-        />
-      )}
-
-      <VisitCharts
-        visits={detail.visits.map((visit) => visit.gymDate)}
-        today={today}
-        footnote={
-          detail.earlier.visits
-            ? `Earlier years: ${detail.earlier.visits.count.toLocaleString("en-IN")} ${detail.earlier.visits.count === 1 ? "visit" : "visits"}${detail.earlier.visits.lastOn ? `, last on ${formatDate(detail.earlier.visits.lastOn)}` : ""}`
-            : undefined
-        }
-      />
-
-      {detail.pastMemberships.length > 0 && (
-        <Disclosure
-          title="Past memberships"
-          summary={`${detail.pastMemberships.length} earlier`}
-          icon="clock"
+          {canChangeType && member.profileId && detail.accountRole && (
+            <ActionForm
+              action={changeMemberRole}
+              submitLabel="Save"
+              className="mt-6 max-w-lg space-y-4 border-t border-line pt-5"
+            >
+              <input type="hidden" name="memberId" value={member.id} />
+              <Field
+                label="What this account can open"
+                hint="Leave on Member unless they work at the gym."
+              >
+                <select
+                  name="role"
+                  defaultValue={detail.accountRole}
+                  className={inputClass}
+                >
+                  {memberAccountRoles.map((role) => (
+                    <option key={role} value={role}>
+                      {roleLabels[role]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </ActionForm>
+          )}
+        </Row>
+      ),
+    });
+  }
+  if (!membership && canEdit) {
+    rows.push({
+      key: "rejoin",
+      row: (
+        <Row
+          title="Rejoin without a payment"
+          detail="Starts today; set their fee here"
+          group={ROW_GROUP}
         >
-          <ul className="space-y-1 text-sm">
-            {detail.pastMemberships.map((past) => (
-              <li key={past.id}>
-                {formatDate(past.startsOn)} to {formatDate(past.endedOn!)}
-                {past.planName && (
-                  <span className="text-muted"> · {past.planName}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Disclosure>
-      )}
-
-      {hasActions && (
-        <Dialog
-          open={actionsOpen}
-          onClose={() => setActionsOpen(false)}
-          title="Account actions"
-          headerExtra={canDelete && <DeleteButton detail={detail} />}
+          <ActionForm
+            action={reactivateMember}
+            submitLabel="Rejoin"
+            className="max-w-lg space-y-4"
+          >
+            <input type="hidden" name="memberId" value={member.id} />
+            <NewMembershipFields today={today} />
+          </ActionForm>
+        </Row>
+      ),
+    });
+  }
+  if ((canEdit || canDelete) && member.isActive) {
+    rows.push({
+      key: "inactive",
+      row: (
+        <Row
+          title="Mark inactive"
+          detail="Ends the membership. History is kept."
+          group={ROW_GROUP}
         >
-          {actionTabs.length > 0 ? (
-            <Tabs tabs={actionTabs} label="Account actions" />
-          ) : (
-            <p className="text-sm text-muted">
-              Only deleting is open to you here.
+          <ActionForm
+            action={deactivateMember}
+            submitLabel="Mark inactive"
+            success="Marked inactive."
+            variant="outline-dark"
+            className="max-w-lg [&_button]:w-full"
+          >
+            <input type="hidden" name="memberId" value={member.id} />
+            <p className="text-sm">
+              This ends {firstName(member.fullName)}&rsquo;s membership. It
+              keeps their payments and visits, and they can rejoin later.
+              {canDelete &&
+                " To delete them for good, mark them inactive first."}
+            </p>
+          </ActionForm>
+        </Row>
+      ),
+    });
+  }
+  if (canDelete && !member.isActive) {
+    rows.push({
+      key: "delete",
+      row: (
+        <Row
+          title="Delete member"
+          detail="Removes everything. Can't be undone."
+          group={ROW_GROUP}
+        >
+          <DeleteMemberForm detail={detail} />
+        </Row>
+      ),
+    });
+  }
+
+  return (
+    <article className="space-y-4">
+      <header className="page-header">
+        <BackLink href="/app/members" label="Members" className="mb-1" />
+        <h1 className="page-title break-words">{member.fullName}</h1>
+      </header>
+
+      <div className="max-w-3xl space-y-4">
+        {/* Who they are and where they stand, at a glance. */}
+        <section className="card p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+                <span className="font-mono text-ink">{member.memberCode}</span>
+                <a
+                  href={whatsAppLink(
+                    member.phone,
+                    `Hi ${firstName(member.fullName)}, `,
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline decoration-line underline-offset-4 hover:text-ink hover:decoration-ink"
+                >
+                  {formatMobile(member.phone)}
+                </a>
+              </p>
+              {/* Staff who manage accounts see this in the App account row. */}
+              {!canLink && (
+                <p className="mt-1 truncate text-sm text-muted">
+                  {detail.accountEmail ??
+                    (member.profileId
+                      ? "App account linked"
+                      : member.pendingEmail
+                        ? `Waiting for ${member.pendingEmail}`
+                        : "No app account yet")}
+                </p>
+              )}
+            </div>
+            {/* Active is the norm, so only other states get a badge. */}
+            {status !== "active" && <StatusBadge status={status} />}
+          </div>
+
+          <dl
+            className={`mt-5 grid gap-2 ${payments ? "grid-cols-2" : "grid-cols-1"}`}
+          >
+            {payments && (
+              <Stat
+                label={owes ? "Owes" : "Payments"}
+                value={
+                  owes
+                    ? formatPaise(ledger!.owedPaise)
+                    : ledger
+                      ? standingLabels[ledger.standing]
+                      : "Nothing due"
+                }
+                note={
+                  owes && ledger!.nextUnpaid
+                    ? ledger!.nextUnpaid.dueOn === today
+                      ? "Due today"
+                      : `Since ${dayText(ledger!.nextUnpaid.dueOn, today)}`
+                    : ledger?.nextUnpaid
+                      ? `Next due ${dayText(ledger.nextUnpaid.dueOn, today)}`
+                      : status === "frozen"
+                        ? "On hold"
+                        : undefined
+                }
+              />
+            )}
+            <Stat
+              label={payments && membership ? "Fee" : "Membership"}
+              value={
+                !membership
+                  ? "Ended"
+                  : membership.feePaise === null
+                    ? (membership.planName ?? "Current")
+                    : membership.feePaise === 0
+                      ? "Free"
+                      : formatPaise(membership.feePaise)
+              }
+              note={
+                membership
+                  ? membership.feePaise
+                    ? "A month"
+                    : `Since ${dayText(membership.startsOn, today)}`
+                  : undefined
+              }
+            />
+          </dl>
+
+          {membership?.activeFreeze && (
+            <p className="mt-3 callout text-sm">
+              Frozen from {formatDate(membership.activeFreeze.startsOn)}
+              {membership.activeFreeze.endsOn
+                ? ` to ${formatDate(membership.activeFreeze.endsOn)}`
+                : " →"}
             </p>
           )}
-        </Dialog>
-      )}
+          {(ledger?.creditMonths ?? 0) > 0 && (
+            <p className="mt-3 callout text-sm">
+              {ledger!.creditMonths}{" "}
+              {ledger!.creditMonths === 1 ? "month" : "months"} paid, starting
+              when the freeze ends
+            </p>
+          )}
+
+          {(canPay || showMarkIn || showInToday) && (
+            <div className="mt-4 flex gap-2">
+              {canPay && (
+                <Link
+                  href={`/app/members/${member.id}/pay`}
+                  className="btn-dark flex-1 px-4 whitespace-nowrap sm:flex-none"
+                >
+                  {membership ? "Record payment" : "Rejoin with a payment"}
+                </Link>
+              )}
+              {showMarkIn && (
+                <ActionForm
+                  action={markAttendance}
+                  submitLabel="Mark in today"
+                  pendingLabel="Marking…"
+                  variant="outline-dark"
+                  className="flex-1 sm:flex-none [&_button]:w-full [&_button]:px-4 [&_button]:whitespace-nowrap [&>div]:mt-0"
+                >
+                  <input type="hidden" name="memberId" value={member.id} />
+                </ActionForm>
+              )}
+              {showInToday && (
+                <p className="flex min-h-12 flex-1 items-center justify-center gap-2 text-sm text-muted sm:flex-none sm:px-4">
+                  <NavIconSvg icon="check" className="size-5" />
+                  In today
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        {payments && (
+          <RecentPayments
+            earlier={detail.earlier.payments}
+            history={payments.history}
+            canVoid={viewerCan(viewer, "payments.void")}
+            today={today}
+          />
+        )}
+
+        {rows.length > 0 && (
+          <section aria-labelledby="manage-title">
+            <h2 id="manage-title" className="px-1 section-title">
+              Manage
+            </h2>
+            <ul className="mt-3 list-card">
+              {rows.map(({ key, row }) => (
+                <li key={key} className="list-row">
+                  {row}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <VisitCharts
+          visits={detail.visits.map((visit) => visit.gymDate)}
+          today={today}
+          footnote={
+            detail.earlier.visits
+              ? `Earlier years: ${detail.earlier.visits.count.toLocaleString("en-IN")} ${detail.earlier.visits.count === 1 ? "visit" : "visits"}${detail.earlier.visits.lastOn ? `, last on ${formatDate(detail.earlier.visits.lastOn)}` : ""}`
+              : undefined
+          }
+        />
+
+        {detail.pastMemberships.length > 0 && (
+          <Disclosure
+            title="Past memberships"
+            summary={`${detail.pastMemberships.length} earlier`}
+            icon="clock"
+          >
+            <ul className="space-y-1 text-sm">
+              {detail.pastMemberships.map((past) => (
+                <li key={past.id}>
+                  {formatDate(past.startsOn)} to {formatDate(past.endedOn!)}
+                  {past.planName && (
+                    <span className="text-muted"> · {past.planName}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
+        )}
+      </div>
     </article>
   );
 }
@@ -413,9 +502,13 @@ function RecentPayments({
   const [all, setAll] = useState(false);
   const shown = all ? history : history.slice(0, 3);
   return (
-    <section aria-label="Payments" className="card p-5 sm:p-6">
+    // The list sits flat in a hairline frame, not a card in a card.
+    <section
+      aria-label="Payments"
+      className="card p-5 sm:p-6 [&_.list-card]:rounded-tile [&_.list-card]:shadow-none [&_.list-card]:ring-1 [&_.list-card]:ring-line"
+    >
       <div className="flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 font-semibold tracking-tight">
+        <h2 className="card-title">
           <NavIconSvg icon="payments" className="size-5" />
           Payments
         </h2>
@@ -423,7 +516,7 @@ function RecentPayments({
           <button
             type="button"
             onClick={() => setAll((value) => !value)}
-            className="min-h-10 text-sm font-medium text-muted underline decoration-line underline-offset-4 hover:text-ink hover:decoration-ink"
+            className="min-h-11 text-sm font-medium text-muted underline decoration-line underline-offset-4 hover:text-ink hover:decoration-ink"
           >
             {all ? "Show fewer" : `See all ${history.length}`}
           </button>
@@ -442,190 +535,22 @@ function RecentPayments({
   );
 }
 
-/**
- * The app account's type, as one of the figures. Staff who may change it
- * tap the small triangle for a menu; picking a type saves it straight away.
- */
-function TypeStat({
-  memberId,
-  role,
-  canChange,
-}: {
-  memberId: string;
-  role: Role | null;
-  canChange: boolean;
-}) {
-  const afterSave = useAfterSave();
-  const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const root = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const choose = async (next: Role) => {
-    setOpen(false);
-    if (next === role) return;
-    setSaving(true);
-    setError(null);
-    const form = new FormData();
-    form.set("memberId", memberId);
-    form.set("role", next);
-    const result = await changeMemberRole(form);
-    setSaving(false);
-    if (result.ok) afterSave(result.data);
-    else setError(result.error);
-  };
-
-  const label = role ? roleLabels[role] : "—";
-  return (
-    <div ref={root} className="relative min-w-0 rounded-tile bg-canvas p-3">
-      <dt className="text-xs text-muted">Type</dt>
-      <dd className="mt-1">
-        {canChange && role ? (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={`Type: ${label}. Change type`}
-            disabled={saving}
-            onClick={() => setOpen((value) => !value)}
-            className="flex max-w-full items-center gap-1.5 text-base leading-7 font-semibold tracking-tight disabled:opacity-60"
-          >
-            <span className="truncate">{saving ? "Saving…" : label}</span>
-            <svg
-              viewBox="0 0 10 10"
-              aria-hidden="true"
-              className={`size-2.5 shrink-0 fill-current transition-transform duration-150 ${open ? "rotate-180" : ""}`}
-            >
-              <path d="M1 3h8L5 8.5z" />
-            </svg>
-          </button>
-        ) : (
-          <span className="block truncate text-base leading-7 font-semibold tracking-tight">
-            {label}
-          </span>
-        )}
-      </dd>
-      <dd
-        role={error ? "alert" : undefined}
-        className="truncate text-xs text-muted"
-        title={error ?? undefined}
-      >
-        {error ?? (role ? "Account" : "No account")}
-      </dd>
-      {open && (
-        <ul className="absolute top-full right-0 z-30 mt-1 w-44 origin-top-right rounded-tile bg-white p-1.5 shadow-float ring-1 ring-line motion-safe:animate-drop">
-          {memberAccountRoles.map((option) => (
-            <li key={option}>
-              <button
-                type="button"
-                aria-pressed={option === role}
-                onClick={() => choose(option)}
-                className="flex min-h-11 w-full items-center gap-3 rounded-control px-3 text-left text-sm font-medium transition-colors hover:bg-canvas"
-              >
-                <span className="flex-1">{roleLabels[option]}</span>
-                {option === role && (
-                  <NavIconSvg icon="check" className="size-4" />
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-/**
- * The bin in Account actions. Deleting wipes a member's whole history, so
- * an active member gets a tip to mark them inactive first (one tap, right
- * there); only an inactive member gets the delete form.
- */
-function DeleteButton({ detail }: { detail: MemberDetail }) {
-  const [open, setOpen] = useState(false);
-  const { member } = detail;
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="Delete member"
-        title="Delete member"
-        className="flex size-10 shrink-0 items-center justify-center rounded-control text-muted ring-1 ring-line transition-colors hover:bg-ink hover:text-white"
-      >
-        <NavIconSvg icon="trash" className="size-5" />
-      </button>
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={member.isActive ? "Mark inactive first" : "Delete member"}
-      >
-        {member.isActive ? (
-          <>
-            <p className="text-sm">
-              {firstName(member.fullName)} is still active. Mark them inactive
-              first: most of the time that&rsquo;s enough. It keeps their
-              payments and visits, and they can be reactivated later.
-            </p>
-            <ActionForm
-              action={deactivateMember}
-              submitLabel="Mark inactive"
-              success="Marked inactive."
-              variant="outline-dark"
-            >
-              <input type="hidden" name="memberId" value={member.id} />
-            </ActionForm>
-          </>
-        ) : (
-          <DeleteMemberForm detail={detail} />
-        )}
-      </Dialog>
-    </>
-  );
-}
-
 function Stat({
   label,
   value,
   note,
-  dark = false,
 }: {
   label: string;
   value: string;
   note?: string;
-  dark?: boolean;
 }) {
   return (
-    <div
-      className={`min-w-0 rounded-tile p-3 ${dark ? "bg-ink text-white" : "bg-canvas"}`}
-    >
-      <dt className={`text-xs ${dark ? "text-white/60" : "text-muted"}`}>
-        {label}
-      </dt>
-      <dd className="mt-1 truncate text-lg font-semibold tracking-tight tabular-nums">
+    <div className="min-w-0 rounded-tile bg-canvas p-3">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-1 text-lg font-semibold tracking-tight break-words tabular-nums">
         {value}
       </dd>
-      {note && (
-        <dd
-          className={`truncate text-xs ${dark ? "text-white/60" : "text-muted"}`}
-        >
-          {note}
-        </dd>
-      )}
+      {note && <dd className="text-xs text-muted">{note}</dd>}
     </div>
   );
 }
@@ -640,7 +565,7 @@ function DueDateForm({
   return (
     <ActionForm
       action={changeDueDate}
-      submitLabel="Change due date"
+      submitLabel="Save"
       className="max-w-lg space-y-4"
     >
       <input type="hidden" name="memberId" value={detail.member.id} />
@@ -661,55 +586,42 @@ function DueDateForm({
 function DetailsForm({ detail }: { detail: MemberDetail }) {
   const { member } = detail;
   return (
-    <>
-      <ActionForm
-        action={updateMember}
-        submitLabel="Save details"
-        success="Saved."
-        className="max-w-lg space-y-4"
-      >
-        <input type="hidden" name="memberId" value={member.id} />
-        <Field label="Full name">
-          <input
-            name="fullName"
-            required
-            maxLength={120}
-            defaultValue={member.fullName}
-            className={inputClass}
-          />
-        </Field>
-        <Field label="Mobile number">
-          <input
-            name="phone"
-            type="tel"
-            required
-            defaultValue={member.phone}
-            className={inputClass}
-          />
-        </Field>
-        <Checkbox
-          name="reminderConsent"
-          label="Payment reminders"
-          defaultChecked={member.reminderConsentAt !== null}
+    <ActionForm
+      action={updateMember}
+      submitLabel="Save"
+      success="Saved."
+      className="max-w-lg space-y-4"
+    >
+      <input type="hidden" name="memberId" value={member.id} />
+      <Field label="Full name">
+        <input
+          name="fullName"
+          required
+          maxLength={120}
+          defaultValue={member.fullName}
+          className={inputClass}
         />
-        <Checkbox
-          name="remindersMuted"
-          label="Mute payment reminders"
-          defaultChecked={member.remindersMuted}
+      </Field>
+      <Field label="Mobile number">
+        <input
+          name="phone"
+          type="tel"
+          required
+          defaultValue={member.phone}
+          className={inputClass}
         />
-      </ActionForm>
-
-      {member.isActive && (
-        <ActionForm
-          action={deactivateMember}
-          submitLabel="Mark inactive"
-          variant="outline-dark"
-          className="mt-6 max-w-lg border-t border-line pt-6"
-        >
-          <input type="hidden" name="memberId" value={member.id} />
-        </ActionForm>
-      )}
-    </>
+      </Field>
+      <Checkbox
+        name="reminderConsent"
+        label="Agreed to WhatsApp payment reminders"
+        defaultChecked={member.reminderConsentAt !== null}
+      />
+      <Checkbox
+        name="remindersMuted"
+        label="Pause reminders for now"
+        defaultChecked={member.remindersMuted}
+      />
+    </ActionForm>
   );
 }
 
@@ -744,6 +656,20 @@ function DeleteMemberForm({ detail }: { detail: MemberDetail }) {
   );
 }
 
+type Membership = NonNullable<MemberDetail["membership"]>;
+
+/** A freeze that holds now or is still to come; ending it is the next step. */
+function openFreeze(
+  freezes: Membership["freezes"],
+  today: string,
+): Membership["freezes"][number] | null {
+  return (
+    freezes.find(
+      (freeze) => freeze.endsOn === null || freeze.endsOn >= today,
+    ) ?? null
+  );
+}
+
 function FreezeControls({
   detail,
   today,
@@ -752,9 +678,7 @@ function FreezeControls({
   today: string;
 }) {
   const membership = detail.membership!;
-  const open = membership.freezes.find(
-    (freeze) => freeze.endsOn === null || freeze.endsOn >= today,
-  );
+  const open = openFreeze(membership.freezes, today);
 
   const history = membership.freezes.length > 0 && (
     <History title="Freezes">
@@ -804,7 +728,7 @@ function FreezeControls({
       >
         <input type="hidden" name="memberId" value={detail.member.id} />
         <input type="hidden" name="membershipId" value={membership.id} />
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="From">
             <input
               name="startsOn"
@@ -834,9 +758,10 @@ function FreezeControls({
 
 /**
  * Which Google account the member signs in with, and a way to change it.
- * Typing the email of someone in Guests links them now; any other email is
- * kept, and links on that person's first Google sign-in. The account it
- * replaces goes back to Guests, ready to be given to someone else.
+ * People who signed in and wait in Guests come first: one tap links them.
+ * Any other email is kept, and links on that person's first Google sign-in.
+ * The account it replaces goes back to Guests, ready to be given to someone
+ * else.
  */
 function AccountForm({
   detail,
@@ -852,21 +777,72 @@ function AccountForm({
   const has = !!member.profileId || !!member.pendingEmail;
   const suggestions = guests.filter((guest) => guest.email);
   const listId = `guest-emails-${member.id}`;
+  const waiting = !has && suggestions.length > 0;
+  // Linking a waiting guest hides the list it was tapped in; its message
+  // stays here instead.
+  const [linked, setLinked] = useState<string | null>(null);
 
   return (
     <div className="space-y-5">
+      {linked && (
+        <p role="status" className="callout">
+          {linked}
+        </p>
+      )}
+      {waiting && (
+        <div>
+          <h3 className="text-sm font-medium text-muted">
+            Signed in and waiting
+          </h3>
+          <ul className="mt-2 divide-y divide-line overflow-hidden rounded-tile ring-1 ring-line">
+            {suggestions.slice(0, 5).map((guest) => (
+              <li key={guest.id} className="px-4 py-3">
+                {/* Name, then the button; an error drops under both, and
+                    the success line shows above the list instead. */}
+                <ActionForm
+                  action={setMemberAccount}
+                  submitLabel="Link"
+                  pendingLabel="Linking…"
+                  variant="outline-dark"
+                  onSaved={(data) => setLinked(messageOf(data))}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 [&_[role=alert]]:col-span-2 [&_[role=status]]:hidden [&_button]:px-4 [&>div]:contents"
+                >
+                  <input type="hidden" name="memberId" value={member.id} />
+                  <input type="hidden" name="email" value={guest.email!} />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">
+                      {guest.fullName || guest.email}
+                    </span>
+                    <span className="block truncate text-sm text-muted">
+                      {guest.email}
+                    </span>
+                  </span>
+                </ActionForm>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <ActionForm
         action={setMemberAccount}
         submitLabel={has ? "Change account" : "Link account"}
-        className="max-w-md"
+        variant={has ? "outline-dark" : "dark"}
+        className="max-w-lg"
       >
         <input type="hidden" name="memberId" value={member.id} />
         <Field
-          label="Google email"
+          label={
+            has
+              ? "Google email"
+              : waiting
+                ? "Or type their Gmail"
+                : "Their Gmail"
+          }
           hint={
-            suggestions.length
-              ? `Start typing to pick from the ${suggestions.length} ${suggestions.length === 1 ? "person" : "people"} waiting in Guests, or enter any Gmail.`
-              : "If they haven't signed in yet, they're linked the first time they sign in with Google using this email."
+            member.profileId
+              ? undefined
+              : "They're linked the first time they sign in with it."
           }
         >
           <input
@@ -903,7 +879,7 @@ function AccountForm({
           submitLabel="Remove account"
           pendingLabel="Removing…"
           variant="outline-dark"
-          className="border-t border-line pt-4"
+          className="max-w-lg border-t border-line pt-4"
         >
           <input type="hidden" name="memberId" value={member.id} />
           <input type="hidden" name="email" value="" />
@@ -920,7 +896,13 @@ function AccountForm({
 
 function accountSummary(detail: MemberDetail): string {
   const { member } = detail;
-  if (member.profileId) return detail.accountEmail ?? "Linked";
+  if (member.profileId) {
+    const email = detail.accountEmail ?? "Linked";
+    // Only an account that isn't a plain member's says what it is.
+    return detail.accountRole && detail.accountRole !== "member"
+      ? `${roleLabels[detail.accountRole]} · ${email}`
+      : email;
+  }
   if (member.pendingEmail) return `Waiting for ${member.pendingEmail}`;
   return detail.claimLink.state === "open"
     ? `Not linked · ${claimStatusText(detail.claimLink)}`
@@ -940,6 +922,33 @@ function claimStatusText(claim: MemberDetail["claimLink"]): string {
     default:
       return "—";
   }
+}
+
+/** "reminders on", "reminders paused" or "reminders off". */
+function reminderText(member: MemberDetail["member"]): string {
+  if (member.reminderConsentAt === null) return "reminders off";
+  return member.remindersMuted ? "reminders paused" : "reminders on";
+}
+
+/** "Frozen since 9 Nov · until 9 Dec", or "Starts 9 Dec" for a later one. */
+function freezeText(
+  freeze: Membership["freezes"][number],
+  today: string,
+): string {
+  const from =
+    freeze.startsOn <= today
+      ? `Frozen since ${dayText(freeze.startsOn, today)}`
+      : `Starts ${dayText(freeze.startsOn, today)}`;
+  return freeze.endsOn
+    ? `${from} · until ${dayText(freeze.endsOn, today)}`
+    : from;
+}
+
+/** "9 Oct" this year, "2 Mar 2027" in any other: never "2 Mar 27". */
+function dayText(date: string, today: string): string {
+  return date.slice(0, 4) === today.slice(0, 4)
+    ? formatShortDate(date, today)
+    : formatDate(date);
 }
 
 function firstName(fullName: string): string {

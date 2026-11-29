@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Field, inputClass } from "@/components/ui/field";
 import { formatPaise, paiseToInput } from "@/lib/money";
+import { listLabel } from "@/payments/pay-options";
 
 /** A price list as the new-member form needs it. */
 export interface PriceListChoice {
@@ -35,7 +36,7 @@ export function NewMembershipFields({
     <>
       <Field
         label="Start date"
-        hint="Fees then fall due monthly on the day of the first payment."
+        hint="The day they joined. Their months start from their first payment."
       >
         <input
           name="startsOn"
@@ -55,7 +56,7 @@ export function NewMembershipFields({
           >
             {priceLists.map((entry) => (
               <option key={entry.id} value={entry.id}>
-                {entry.name} · {formatPaise(entry.monthlyPaise)} a month
+                {listLabel(entry.name, entry.monthlyPaise)}
               </option>
             ))}
             <option value="">Custom fee</option>

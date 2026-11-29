@@ -8,6 +8,8 @@
 // always fill the oldest unpaid month first (ledger.ts), so paying for 7
 // months while owing 4 clears the dues and pays 3 ahead.
 
+import { formatPaise } from "@/lib/money";
+
 /** The most months one payment can be for (record_payment's limit). */
 export const maxPayMonths = 24;
 
@@ -163,4 +165,17 @@ export function monthsText(months: number): string {
 /** "3 months + 1 month", the plans a quote is made of. */
 export function partsText(parts: PlanPrice[]): string {
   return parts.map((part) => monthsText(part.months)).join(" + ");
+}
+
+/**
+ * A price list as a drop-down shows it: its name, then its monthly price
+ * unless the name already says it ("₹600 a month", as the lists are named).
+ */
+export function listLabel(
+  name: string,
+  monthlyPaise: number | null | undefined,
+): string {
+  if (monthlyPaise == null) return name;
+  const price = formatPaise(monthlyPaise);
+  return name.includes(price) ? name : `${name} · ${price} a month`;
 }

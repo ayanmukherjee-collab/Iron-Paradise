@@ -57,19 +57,19 @@ function weekday(date: IsoDate): number {
 
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/** "10 PM", "5:30 AM", "12 AM". */
+/** "10 pm", "5:30 am", "12 am", the same style as formatTime. */
 export function clockLabel(clock: string): string {
   const total = toMinutes(clock);
   const hour = Math.floor(total / 60);
   const minute = total % 60;
-  const suffix = hour < 12 ? "AM" : "PM";
+  const suffix = hour < 12 ? "am" : "pm";
   const hour12 = hour % 12 || 12;
   return minute
     ? `${hour12}:${String(minute).padStart(2, "0")} ${suffix}`
     : `${hour12} ${suffix}`;
 }
 
-/** "5 AM – 10 AM" */
+/** "5 am – 10 am" */
 export function rangeLabel(range: TimeRange): string {
   return `${clockLabel(range.open)} – ${clockLabel(range.close)}`;
 }
@@ -132,8 +132,8 @@ export type OpenStatus =
 
 /**
  * Open or closed right now, with the line members see:
- * "Open now · closes 10 PM", "Closed · opens 5:30 AM",
- * "Closed · opens 5 AM tomorrow", "Closed today: Diwali".
+ * "Open now · closes 10 pm", "Closed · opens 5:30 am",
+ * "Closed · opens 5 am tomorrow", "Closed today: Diwali".
  */
 export function getOpenStatus(source: HoursSource, now: Date): OpenStatus {
   const { date, minutes } = gymMoment(now);

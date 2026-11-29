@@ -2,7 +2,6 @@
 import { TeamRow } from "@/auth/components/team-row";
 import { isStaff, roleLabels } from "@/auth/permissions";
 import { assignableRoles } from "@/auth/roles";
-import { Initial } from "@/components/nav/side-nav";
 import { ActionForm } from "@/components/ui/action-form";
 import { Disclosure } from "@/components/ui/disclosure";
 import { inputBase } from "@/components/ui/field";
@@ -17,7 +16,16 @@ export function TeamPage() {
   useTitle("Team");
   const state = useLoad(() => listTeam(), [], "team");
   return (
-    <Loaded state={state}>{(people) => <TeamView people={people} />}</Loaded>
+    <section className="space-y-4">
+      <header className="page-header">
+        <h1 className="page-title">Team</h1>
+      </header>
+      <div className="max-w-3xl">
+        <Loaded state={state}>
+          {(people) => <TeamView people={people} />}
+        </Loaded>
+      </div>
+    </section>
   );
 }
 
@@ -31,11 +39,7 @@ function TeamView({ people }: { people: TeamMember[] }) {
   );
 
   return (
-    <section className="space-y-4">
-      <header className="page-header">
-        <h1 className="page-title">Team</h1>
-      </header>
-
+    <div className="space-y-4">
       <Disclosure
         title="Add staff"
         summary={
@@ -52,29 +56,19 @@ function TeamView({ people }: { people: TeamMember[] }) {
         ) : (
           <ul className="list-card">
             {signedInGuests.map((person) => (
-              <li
-                key={person.id}
-                className="flex flex-wrap items-center gap-3 list-row py-3"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <Initial
-                    name={person.fullName || person.email || "?"}
-                    className="size-9 text-sm"
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">
-                      {person.fullName || "No name yet"}
-                    </p>
-                    <p className="truncate text-sm text-muted">
-                      {person.email}
-                    </p>
-                  </div>
-                </div>
+              <li key={person.id} className="list-row py-4">
+                <p className="truncate font-medium">
+                  {person.fullName || "No name yet"}
+                </p>
+                <p className="truncate text-sm text-muted">{person.email}</p>
+                {/* No role is picked to start with, so a stray tap can't
+                    give anyone access. */}
                 <ActionForm
                   action={changeRole}
-                  submitLabel="Give role"
+                  submitLabel="Make staff"
                   success="Done"
-                  className="flex items-start gap-2 [&>div]:mt-0"
+                  variant="outline-dark"
+                  className="mt-3 flex items-start gap-2 [&_button]:px-4 [&>div]:mt-0"
                 >
                   <input type="hidden" name="profileId" value={person.id} />
                   <label className="sr-only" htmlFor={`role-${person.id}`}>
@@ -83,9 +77,13 @@ function TeamView({ people }: { people: TeamMember[] }) {
                   <select
                     id={`role-${person.id}`}
                     name="role"
-                    defaultValue="trainer"
-                    className={`${inputBase} w-32`}
+                    defaultValue=""
+                    required
+                    className={`${inputBase} min-w-0 flex-1 px-3!`}
                   >
+                    <option value="" disabled>
+                      Pick a role
+                    </option>
                     {staffRoles.map((role) => (
                       <option key={role} value={role}>
                         {roleLabels[role]}
@@ -109,6 +107,6 @@ function TeamView({ people }: { people: TeamMember[] }) {
           />
         ))}
       </ul>
-    </section>
+    </div>
   );
 }

@@ -2,7 +2,8 @@
 // a line. Plain SVG in the app's black-and-white style, drawn at the card's
 // real width so labels stay the same size on a phone and a desktop.
 // Hovering, tapping or tabbing to a month shows its figures in the line
-// above the chart; with nothing picked, that line shows the latest month.
+// above the chart (and, for stacked bars, its split in the legend); with
+// nothing picked, they show the latest month.
 import {
   useLayoutEffect,
   useRef,
@@ -10,6 +11,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { NavIconSvg, type NavIcon } from "@/components/nav/nav-icons";
 import { formatMonth, type IsoDate } from "@/lib/dates";
 
 const shortMonths = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(
@@ -176,6 +178,7 @@ function HitTargets({
  */
 export function MonthBars({
   title,
+  icon,
   months,
   series,
   format = (value) => value.toLocaleString("en-IN"),
@@ -183,6 +186,7 @@ export function MonthBars({
   className = "",
 }: {
   title: string;
+  icon: NavIcon;
   months: IsoDate[];
   series: Series[];
   format?: (value: number) => string;
@@ -203,20 +207,14 @@ export function MonthBars({
   return (
     <figure className={`card p-5 sm:p-6 ${className}`} onMouseLeave={clear}>
       <figcaption>
-        <h3 className="font-semibold tracking-tight">{title}</h3>
+        <h3 className="card-title">
+          <NavIconSvg icon={icon} className="size-5" />
+          {title}
+        </h3>
         <Readout month={months[shown]}>
           <span className="font-semibold tabular-nums">
             {format(totals[shown])}
           </span>
-          {stacked &&
-            series.map((s) => (
-              <span key={s.key} className="text-xs text-muted">
-                {s.label}{" "}
-                <span className="font-medium text-ink tabular-nums">
-                  {format(s.values[shown])}
-                </span>
-              </span>
-            ))}
           {extra?.(shown)}
         </Readout>
       </figcaption>
@@ -293,6 +291,7 @@ export function MonthBars({
           />
         </svg>
       </div>
+      {/* The shown month's split, so it never reads against the readout. */}
       {stacked && (
         <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
           {series.map((s) => (
@@ -300,7 +299,7 @@ export function MonthBars({
               <span className={`size-2.5 rounded-full ${s.dot}`} />
               {s.label}
               <span className="font-semibold text-ink tabular-nums">
-                {format(s.values.reduce((sum, v) => sum + v, 0))}
+                {format(s.values[shown])}
               </span>
             </li>
           ))}
@@ -313,12 +312,14 @@ export function MonthBars({
 /** One figure a month joined by a line, for counts that carry over (members). */
 export function MonthLine({
   title,
+  icon,
   months,
   values,
   extra,
   className = "",
 }: {
   title: string;
+  icon: NavIcon;
   months: IsoDate[];
   values: number[];
   extra?: (index: number) => ReactNode;
@@ -342,7 +343,10 @@ export function MonthLine({
   return (
     <figure className={`card p-5 sm:p-6 ${className}`} onMouseLeave={clear}>
       <figcaption>
-        <h3 className="font-semibold tracking-tight">{title}</h3>
+        <h3 className="card-title">
+          <NavIconSvg icon={icon} className="size-5" />
+          {title}
+        </h3>
         <Readout month={months[shown]}>
           <span className="font-semibold tabular-nums">
             {values[shown].toLocaleString("en-IN")}

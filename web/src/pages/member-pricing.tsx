@@ -1,11 +1,13 @@
-// The member page's Fee tab: which price list they are on (or a custom fee)
-// and cardio. Their monthly fee follows the list (owner's decisions of
-// 2026-11-28).
+// The member page's "Monthly fee" row: which price list they are on (or a
+// custom fee) and cardio. Their monthly fee follows the list (owner's
+// decisions of 2026-11-28).
 import { useState } from "react";
 import { ActionForm } from "@/components/ui/action-form";
 import { Field, inputClass } from "@/components/ui/field";
+import { Row } from "@/components/ui/setting-row";
 import { formatDate } from "@/lib/dates";
 import { formatPaise, paiseToInput } from "@/lib/money";
+import { listLabel } from "@/payments/pay-options";
 import { setMemberPricing } from "../actions/prices";
 import type { MemberDetail } from "../data/members";
 import {
@@ -17,7 +19,17 @@ import {
 } from "../data/prices";
 import { Loaded, useLoad } from "../data/use-load";
 
-export function MemberPricingForm({ detail }: { detail: MemberDetail }) {
+/**
+ * The row and its form share one load, so the row can say which list
+ * they're on (or that the fee is their own) before it's opened.
+ */
+export function MemberFeeRow({
+  detail,
+  group,
+}: {
+  detail: MemberDetail;
+  group: string;
+}) {
   const state = useLoad(async () => {
     const [pricing, lists, settings] = await Promise.all([
       getMemberPricing(detail.member.id),
@@ -26,24 +38,47 @@ export function MemberPricingForm({ detail }: { detail: MemberDetail }) {
     ]);
     return { pricing, lists, cardioPaise: settings.cardioPaise };
   }, [detail.member.id]);
+  const pricing = state.status === "ready" ? state.data.pricing : null;
   return (
-    <Loaded state={state}>
-      {({ pricing, lists, cardioPaise }) =>
-        pricing ? (
-          <PricingFields
-            detail={detail}
-            pricing={pricing}
-            lists={lists.filter(
-              (list) => list.isActive || list.id === pricing.priceListId,
-            )}
-            cardioPaise={cardioPaise}
-          />
-        ) : (
-          <p className="text-sm text-muted">No current membership.</p>
-        )
-      }
-    </Loaded>
+    <Row
+      title="Monthly fee"
+      detail={feeSummary(detail.membership?.feePaise ?? null, pricing)}
+      group={group}
+    >
+      <Loaded state={state}>
+        {({ pricing, lists, cardioPaise }) =>
+          pricing ? (
+            <PricingFields
+              detail={detail}
+              pricing={pricing}
+              lists={lists.filter(
+                (list) => list.isActive || list.id === pricing.priceListId,
+              )}
+              cardioPaise={cardioPaise}
+            />
+          ) : (
+            <p className="text-sm text-muted">No current membership.</p>
+          )
+        }
+      </Loaded>
+    </Row>
   );
+}
+
+/** "On the ₹600 a month list", "Custom ₹700 a month" or "Free". */
+function feeSummary(
+  feePaise: number | null,
+  pricing: MemberPricing | null,
+): string {
+  const fee = pricing?.feePaise ?? feePaise;
+  if (fee === 0) return "Free";
+  if (pricing?.priceListId) {
+    return `On the ${pricing.listName ?? "price"} list${pricing.cardio ? " + cardio" : ""}`;
+  }
+  if (fee === null) return "Not set";
+  return pricing
+    ? `Custom ${formatPaise(fee)} a month`
+    : `${formatPaise(fee)} a month`;
 }
 
 function PricingFields({
@@ -84,10 +119,7 @@ function PricingFields({
           >
             {lists.map((entry) => (
               <option key={entry.id} value={entry.id}>
-                {entry.name}
-                {entry.monthlyPaise !== null
-                  ? ` · ${formatPaise(entry.monthlyPaise)} a month`
-                  : ""}
+                {listLabel(entry.name, entry.monthlyPaise)}
               </option>
             ))}
             <option value="">Custom fee</option>
@@ -144,7 +176,7 @@ function PricingFields({
 
       {membership.fees.length > 0 && (
         <div className="mt-6 border-t border-line pt-5">
-          <h3 className="text-sm font-semibold">Fee history</h3>
+          <h3 className="text-sm font-medium text-muted">Fee history</h3>
           <ul className="mt-2 space-y-1 text-sm">
             {membership.fees.map((fee) => (
               <li key={fee.createdAt.toISOString()}>

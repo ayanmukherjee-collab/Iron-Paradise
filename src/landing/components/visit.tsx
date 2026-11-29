@@ -103,7 +103,7 @@ export function Visit() {
           href="https://www.openstreetmap.org/copyright"
           target="_blank"
           rel="noopener noreferrer"
-          className="absolute right-3 bottom-3 rounded-badge bg-ink/70 px-1.5 py-0.5 text-[0.6875rem] text-mist hover:text-white"
+          className="absolute top-3 right-3 rounded-badge bg-ink/70 px-1.5 py-0.5 text-[0.6875rem] text-mist hover:text-white"
         >
           © OpenStreetMap
         </a>

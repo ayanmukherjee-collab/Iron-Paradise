@@ -111,6 +111,8 @@ export const facilities = {
 export const hours = {
   heading: "Open hours",
   sub: "Monday to Saturday. Closed on Sunday.",
+  /** Status chip before the page knows the time. */
+  days: "Mon – Sat",
   /** Days the doors stay shut, 0 = Sunday (owner, 2026-11-17). */
   closedDays: [0],
   // From the owner, 2026-11-16. Keep hero.sub in step.

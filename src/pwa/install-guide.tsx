@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { isStaff, type Role } from "@/auth/permissions";
 import { Button } from "@/components/ui/button";
 
 const dismissKey = "ip-install-guide-dismissed";
@@ -37,9 +38,18 @@ const noSubscription = () => () => {};
  * Explains how to put the app on the home screen. iOS has no install prompt:
  * Safari only installs through Share → Add to Home Screen, and push
  * notifications only work after that. Other browsers get a one-tap button
- * when they offer one.
+ * when they offer one. It sits at the top of the page, above the title, so
+ * it's seen without scrolling and never ends up under the bottom bar.
+ * Staff don't check in, so they get their own reason to install.
  */
-export function InstallGuide() {
+export function InstallGuide({
+  role,
+  className = "",
+}: {
+  role: Role;
+  className?: string;
+}) {
+  const staff = isStaff(role);
   const platform = useSyncExternalStore(
     noSubscription,
     detectPlatform,
@@ -84,16 +94,21 @@ export function InstallGuide() {
 
   return (
     <aside
-      className="mx-4 rounded-card bg-white px-5 py-5 shadow-float"
+      className={`card p-5 sm:p-6 ${className}`}
       aria-label="Install the app"
     >
-      <div className="mx-auto flex max-w-5xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         {platform === "ios" ? (
           <p className="max-w-prose">
             <strong>Add this app to your home screen.</strong> In Safari, tap
             the Share button (the square with an arrow), then{" "}
-            <strong>Add to Home Screen</strong>. Payment reminders can only
-            reach you once it&apos;s there.
+            <strong>Add to Home Screen</strong>.{" "}
+            {staff ? "Notifications" : "Payment reminders"} can only reach you
+            once it&apos;s there.
+          </p>
+        ) : staff ? (
+          <p className="max-w-prose">
+            <strong>Install the app</strong> for quick access and notifications.
           </p>
         ) : (
           <p className="max-w-prose">
@@ -105,6 +120,7 @@ export function InstallGuide() {
           {platform === "other" && installPrompt && (
             <Button
               variant="dark"
+              className="flex-1 sm:flex-none"
               onClick={async () => {
                 await installPrompt.prompt();
                 setInstallPrompt(null);
@@ -113,7 +129,11 @@ export function InstallGuide() {
               Install
             </Button>
           )}
-          <Button variant="outline-dark" onClick={dismiss}>
+          <Button
+            variant="outline-dark"
+            className="flex-1 sm:flex-none"
+            onClick={dismiss}
+          >
             Not now
           </Button>
         </div>

@@ -37,7 +37,7 @@ export function Tabs({ tabs, label }: { tabs: Tab[]; label: string }) {
               aria-selected={selected}
               aria-controls={`${baseId}-${tab.id}`}
               onClick={() => setCurrent(tab.id)}
-              className={`min-h-10 truncate rounded-badge px-2 text-sm font-medium transition-colors ${
+              className={`min-h-11 truncate rounded-badge px-2 text-sm font-medium transition-colors ${
                 selected
                   ? "bg-white text-ink shadow-card"
                   : "text-muted hover:text-ink"

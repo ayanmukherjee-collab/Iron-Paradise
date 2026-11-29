@@ -71,7 +71,7 @@ const DAY_MARKS = [0, 6, 12, 18, 24];
 const DAY_LABELS = ["12 AM", "6 AM", "12 PM", "6 PM", "12 AM"];
 
 /** A day as 24 blocks: lit when the gym is open, an orange mark at "now". */
-function DayStrip({ rows, hour }: { rows: HoursRow[]; hour: number }) {
+function DayStrip({ rows, hour }: { rows: HoursRow[]; hour: number | null }) {
   const isOpen = (h: number) => rows.some((row) => h >= row.from && h < row.to);
   return (
     <div aria-hidden className="relative pt-12">
@@ -91,10 +91,12 @@ function DayStrip({ rows, hour }: { rows: HoursRow[]; hour: number }) {
             className={`h-12 rounded-[0.25rem] ${isOpen(h) ? "bg-white" : "bg-white/[0.08]"}`}
           />
         ))}
-        <span
-          className="absolute -top-2 -bottom-2 w-1 -translate-x-1/2 rounded-full bg-blaze ring-4 ring-charcoal"
-          style={{ left: `${(hour / 24) * 100}%` }}
-        />
+        {hour !== null && (
+          <span
+            className="absolute -top-2 -bottom-2 w-1 -translate-x-1/2 rounded-full bg-blaze ring-4 ring-charcoal"
+            style={{ left: `${(hour / 24) * 100}%` }}
+          />
+        )}
       </div>
       <div className="relative mt-2 h-5 text-xs font-medium text-smoke">
         {DAY_MARKS.map((mark, i) => (
@@ -124,7 +126,7 @@ const DAY_NAMES = [
 ];
 
 /** Seven day tiles: lit when open, crossed out when shut, today ringed. */
-function WeekRow({ today }: { today: number }) {
+function WeekRow({ today }: { today: number | null }) {
   return (
     <ul aria-label="Days open" className="grid grid-cols-7 gap-1.5 sm:gap-2">
       {WEEK.map((day) => {
@@ -155,7 +157,13 @@ function WeekRow({ today }: { today: number }) {
   );
 }
 
-export function Hours({ status, now }: { status: OpenStatus; now: GymNow }) {
+export function Hours({
+  status,
+  now,
+}: {
+  status: OpenStatus | null;
+  now: GymNow | null;
+}) {
   return (
     <section
       id="time"
@@ -171,7 +179,7 @@ export function Hours({ status, now }: { status: OpenStatus; now: GymNow }) {
       </SectionTitle>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-end">
-        <DayStrip rows={hours.rows} hour={now.hour} />
+        <DayStrip rows={hours.rows} hour={now?.hour ?? null} />
         <ul className="grid grid-cols-2 gap-3">
           {hours.rows.map((row) => (
             <li
@@ -184,7 +192,7 @@ export function Hours({ status, now }: { status: OpenStatus; now: GymNow }) {
                 </span>
                 <span className="font-semibold text-mist">{row.label}</span>
               </span>
-              <span className="display text-[clamp(2rem,8vw,2.75rem)] tabular-nums">
+              <span className="display text-[clamp(1.75rem,8vw,2.75rem)] whitespace-nowrap tabular-nums">
                 {row.slot}
               </span>
             </li>
@@ -192,7 +200,7 @@ export function Hours({ status, now }: { status: OpenStatus; now: GymNow }) {
         </ul>
       </div>
       <div className="mt-6">
-        <WeekRow today={now.day} />
+        <WeekRow today={now?.day ?? null} />
         <p className="mt-3 flex items-center gap-2 text-sm font-medium text-mist">
           <Icon name="calendar" className="size-[1.125rem]" />
           {hours.sub}

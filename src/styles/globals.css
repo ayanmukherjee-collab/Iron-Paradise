@@ -319,7 +319,31 @@
     margin-top: -1rem;
     padding-inline: 1rem;
     padding-top: 1rem;
+
+    /*
+     * On a wide screen the flat band showed as a box over the canvas's
+     * gradient. Where the browser can tie a fade to scrolling, the bar is
+     * clear at the top of the page and frosts over once the page moves
+     * under it; elsewhere it keeps the band, so nothing scrolls under bare.
+     */
+    @supports (animation-timeline: scroll()) {
+      background-color: transparent;
+      animation: header-frost linear both;
+      animation-timeline: scroll();
+      animation-range: 0 3rem;
+    }
   }
+}
+
+@keyframes header-frost {
+  to {
+    background-color: rgb(235 235 237 / 0.85);
+  }
+}
+
+/* The heading of a card: an icon (size-5) and a word or two. */
+@utility card-title {
+  @apply flex items-center gap-2 font-semibold tracking-tight;
 }
 
 @utility section-title {
@@ -367,11 +391,11 @@
 }
 
 @utility btn-chip {
-  @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-control bg-white px-4 text-sm font-medium whitespace-nowrap text-ink shadow-card ring-1 ring-line transition-colors duration-150 hover:bg-ink hover:text-white;
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-white px-4 text-sm font-medium whitespace-nowrap text-ink shadow-card ring-1 ring-line transition-colors duration-150 hover:bg-ink hover:text-white;
 }
 
 @utility chip {
-  @apply inline-flex min-h-10 items-center gap-2 rounded-control bg-white/70 px-4 text-sm font-medium whitespace-nowrap text-ink ring-1 ring-line transition-colors duration-150 hover:bg-white;
+  @apply inline-flex min-h-11 items-center gap-2 rounded-control bg-white/70 px-4 text-sm font-medium whitespace-nowrap text-ink ring-1 ring-line transition-colors duration-150 hover:bg-white;
 
   &[aria-current],
   &[aria-pressed="true"] {

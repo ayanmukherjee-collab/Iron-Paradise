@@ -4,7 +4,7 @@ import { ContactLines, LegalPage } from "@/legal/legal-page";
 
 export function TermsPage() {
   return (
-    <LegalPage title="Terms of use" updated="16 November 2026">
+    <LegalPage title="Terms of use" updated="29 November 2026">
       <section>
         <p>
           These terms cover the {gym.fullName} website and member app. By
@@ -42,9 +42,11 @@ export function TermsPage() {
         <h2>Fees and payments</h2>
         <p>
           The app shows your fee, due date and the payments the gym has
-          recorded. You pay at the front desk; the app does not take payments.
-          If a record looks wrong, tell us and we will check it against our
-          receipts. The gym&apos;s records decide any dispute.
+          recorded. You pay at the front desk or by UPI from the app. The app
+          holds no card or bank details; it only records your &ldquo;I&apos;ve
+          paid&rdquo; claim (amount, months and an optional UPI reference) for
+          staff to confirm. If a record looks wrong, tell us and we will check
+          it against our receipts. The gym&apos;s records decide any dispute.
         </p>
       </section>
 

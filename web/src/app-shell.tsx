@@ -116,9 +116,9 @@ export function AppShell() {
     return (
       <div className="font-app min-h-svh text-ink app-canvas">
         <main className="mx-auto flex min-h-svh w-full max-w-md flex-col px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+          <InstallGuide role={viewer.role} className="mb-4" />
           <Outlet />
         </main>
-        <InstallGuide />
       </div>
     );
   }
@@ -135,11 +135,13 @@ export function AppShell() {
         />
         <div className="min-w-0 flex-1">
           <main className="mx-auto w-full max-w-6xl px-4 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-4 lg:pt-4 lg:pb-12">
+            {/* Above the page, clear of its title band (which pulls up over
+                the top padding). */}
+            <InstallGuide role={viewer.role} className="mb-9 lg:mb-8" />
             <Outlet />
           </main>
         </div>
       </div>
-      <InstallGuide />
       {viewer.role === "member" ? (
         <MemberNav
           home={home}
@@ -149,7 +151,12 @@ export function AppShell() {
           signOut={signOut}
         />
       ) : (
-        <BottomNav items={tabs} more={more} signOut={signOut} />
+        <BottomNav
+          items={tabs}
+          more={more}
+          person={{ name, role: roleLabels[viewer.role] }}
+          signOut={signOut}
+        />
       )}
     </div>
   );

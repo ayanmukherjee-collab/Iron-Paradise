@@ -51,33 +51,33 @@ describe("gymMoment", () => {
 describe("getOpenStatus", () => {
   it("is open inside an opening and says when it closes", () => {
     expect(getOpenStatus(source(), ist("2026-11-16T18:30")).label).toBe(
-      "Open now · closes 10 PM",
+      "Open now · closes 10 pm",
     );
   });
 
   it("counts the opening minute in and the closing minute out", () => {
     expect(getOpenStatus(source(), ist("2026-11-16T05:30")).state).toBe("open");
     expect(getOpenStatus(source(), ist("2026-11-16T10:00")).label).toBe(
-      "Closed · opens 4 PM",
+      "Closed · opens 4 pm",
     );
   });
 
   it("names the next opening before the doors open", () => {
     expect(getOpenStatus(source(), ist("2026-11-16T04:00")).label).toBe(
-      "Closed · opens 5:30 AM",
+      "Closed · opens 5:30 am",
     );
   });
 
   it("looks to tomorrow after the last opening", () => {
     expect(getOpenStatus(source(), ist("2026-11-16T22:30")).label).toBe(
-      "Closed · opens 5:30 AM tomorrow",
+      "Closed · opens 5:30 am tomorrow",
     );
   });
 
   it("skips a day with no hours", () => {
     // Saturday night: Sunday is shut, so Monday.
     expect(getOpenStatus(source(), ist("2026-11-21T23:00")).label).toBe(
-      "Closed · opens 5:30 AM Mon",
+      "Closed · opens 5:30 am Mon",
     );
   });
 
@@ -110,10 +110,10 @@ describe("getOpenStatus", () => {
       ],
     });
     expect(getOpenStatus(shortened, ist("2026-11-16T11:00")).label).toBe(
-      "Open now · closes 12 PM",
+      "Open now · closes 12 pm",
     );
     expect(getOpenStatus(shortened, ist("2026-11-16T18:00")).label).toBe(
-      "Closed · opens 5:30 AM tomorrow",
+      "Closed · opens 5:30 am tomorrow",
     );
   });
 
@@ -123,13 +123,13 @@ describe("getOpenStatus", () => {
     });
     // Friday 20 Nov 23:00, then 01:30 on Saturday.
     expect(getOpenStatus(late, ist("2026-11-20T23:00")).label).toBe(
-      "Open now · closes 2 AM",
+      "Open now · closes 2 am",
     );
     expect(getOpenStatus(late, ist("2026-11-21T01:30")).label).toBe(
-      "Open now · closes 2 AM",
+      "Open now · closes 2 am",
     );
     expect(getOpenStatus(late, ist("2026-11-21T02:00")).label).toBe(
-      "Closed · opens 5:30 AM",
+      "Closed · opens 5:30 am",
     );
   });
 

@@ -1,8 +1,8 @@
 // Mirrors src/app/app/guests/page.tsx.
 import { useState } from "react";
 import { NavIconSvg } from "@/components/nav/nav-icons";
-import { Initial } from "@/components/nav/side-nav";
 import { ActionForm } from "@/components/ui/action-form";
+import { rowBodyClass, rowSummaryClass } from "@/components/ui/setting-row";
 import { Checkbox, Field, inputClass } from "@/components/ui/field";
 import { Tabs } from "@/components/ui/tabs";
 import { formatDateTime, formatShortDate, todayAtGym } from "@/lib/dates";
@@ -30,7 +30,19 @@ export function GuestsPage() {
     [],
     "guests",
   );
-  return <Loaded state={state}>{(data) => <GuestsView {...data} />}</Loaded>;
+  return (
+    <section>
+      <header className="page-header">
+        <h1 className="page-title">Guests</h1>
+        <p className="mt-1 text-sm text-muted">
+          People who signed in with Google. Link each to their membership.
+        </p>
+      </header>
+      <div className="mt-5 max-w-3xl">
+        <Loaded state={state}>{(data) => <GuestsView {...data} />}</Loaded>
+      </div>
+    </section>
+  );
 }
 
 /**
@@ -63,123 +75,105 @@ function LinkGuestForm({
 function GuestsView({ guests, unclaimed }: GuestsData) {
   const today = todayAtGym();
 
+  if (guests.length === 0) {
+    return (
+      <p className="rounded-card bg-white p-6 text-center text-muted shadow-card">
+        Nobody waiting. When someone signs in with Google, they appear here.
+      </p>
+    );
+  }
+
   return (
-    <section>
-      <header className="page-header flex items-center justify-between gap-3">
-        <h1 className="page-title">Guests</h1>
-        {guests.length > 0 && (
-          <span className="rounded-badge bg-ink px-2.5 py-1 text-sm font-semibold text-white tabular-nums">
-            {guests.length}
-          </span>
-        )}
-      </header>
+    <ul className="list-card">
+      {guests.map((guest) => {
+        const name = guest.fullName || guest.email || "Guest";
+        const signedIn = `signed in ${formatShortDate(todayAtGym(guest.createdAt), today)}`;
+        return (
+          <li key={guest.id} className="list-row">
+            {/* Folded until tapped: who signed in, and when. The form
+                inside belongs to this account. */}
+            <details name="guest-row" className="group -mx-5 sm:-mx-6">
+              <summary className={rowSummaryClass}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">
+                    {guest.fullName || "No name on the account"}
+                  </span>
+                  <span
+                    className="block truncate text-sm text-muted"
+                    title={`Signed in ${formatDateTime(guest.createdAt)}`}
+                  >
+                    {guest.email ? `${guest.email} · ${signedIn}` : signedIn}
+                  </span>
+                </span>
+                <NavIconSvg
+                  icon="chevronDown"
+                  className="size-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
+                />
+              </summary>
 
-      {guests.length === 0 ? (
-        <p className="mt-5 rounded-card bg-white p-6 text-center text-muted shadow-card">
-          Nobody waiting
-        </p>
-      ) : (
-        <ul className="mt-5 list-card">
-          {guests.map((guest) => {
-            const name = guest.fullName || guest.email || "Guest";
-            return (
-              <li key={guest.id} className="list-row">
-                {/* Folded until tapped: who signed in, and when. The form
-                    inside belongs to this account. */}
-                <details className="group -mx-5 sm:-mx-6">
-                  <summary className="flex min-h-[4.5rem] cursor-pointer list-none items-center gap-3 px-5 py-3 transition-colors select-none hover:bg-canvas/50 sm:px-6 [&::-webkit-details-marker]:hidden">
-                    <Initial
-                      name={name}
-                      className="size-10 rounded-control text-base"
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold">
-                        {guest.fullName || "No name on the account"}
-                      </span>
-                      <span className="block truncate text-sm text-muted">
-                        {guest.email}
-                      </span>
-                    </span>
-                    <span
-                      className="shrink-0 text-xs text-muted tabular-nums"
-                      title={`Signed in ${formatDateTime(guest.createdAt)}`}
-                    >
-                      {formatShortDate(todayAtGym(guest.createdAt), today)}
-                    </span>
-                    <NavIconSvg
-                      icon="chevronDown"
-                      className="size-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
-                    />
-                  </summary>
-
-                  <div className="details-body border-t border-line px-5 pt-4 pb-5 sm:px-6">
-                    <Tabs
-                      label={`What to do with ${name}`}
-                      tabs={[
-                        {
-                          id: "new",
-                          label: "New member",
-                          content: (
-                            <ActionForm
-                              action={convertGuest}
-                              submitLabel="Add and link"
-                              pendingLabel="Adding…"
-                              className="space-y-4"
-                            >
+              <div className={rowBodyClass}>
+                <Tabs
+                  label={`What to do with ${name}`}
+                  tabs={[
+                    {
+                      id: "existing",
+                      label: "Already a member",
+                      content: (
+                        <LinkGuestForm guestId={guest.id} members={unclaimed} />
+                      ),
+                    },
+                    {
+                      id: "new",
+                      label: "New member",
+                      content: (
+                        <ActionForm
+                          action={convertGuest}
+                          submitLabel="Add and link"
+                          pendingLabel="Adding…"
+                          className="space-y-4"
+                        >
+                          <input
+                            type="hidden"
+                            name="profileId"
+                            value={guest.id}
+                          />
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <Field label="Full name">
                               <input
-                                type="hidden"
-                                name="profileId"
-                                value={guest.id}
+                                name="fullName"
+                                required
+                                maxLength={120}
+                                defaultValue={guest.fullName ?? ""}
+                                autoComplete="off"
+                                className={inputClass}
                               />
-                              <div className="grid gap-4 sm:grid-cols-2">
-                                <Field label="Full name">
-                                  <input
-                                    name="fullName"
-                                    required
-                                    maxLength={120}
-                                    defaultValue={guest.fullName ?? ""}
-                                    autoComplete="off"
-                                    className={inputClass}
-                                  />
-                                </Field>
-                                <Field label="Mobile number">
-                                  <input
-                                    name="phone"
-                                    type="tel"
-                                    inputMode="tel"
-                                    required
-                                    className={inputClass}
-                                  />
-                                </Field>
-                              </div>
-                              <NewMembershipFields today={today} />
-                              <Checkbox
-                                name="reminderConsent"
-                                label="Payment reminders"
-                                defaultChecked
+                            </Field>
+                            <Field label="Mobile number">
+                              <input
+                                name="phone"
+                                type="tel"
+                                inputMode="tel"
+                                required
+                                className={inputClass}
                               />
-                            </ActionForm>
-                          ),
-                        },
-                        {
-                          id: "existing",
-                          label: "Already a member",
-                          content: (
-                            <LinkGuestForm
-                              guestId={guest.id}
-                              members={unclaimed}
-                            />
-                          ),
-                        },
-                      ]}
-                    />
-                  </div>
-                </details>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+                            </Field>
+                          </div>
+                          <NewMembershipFields today={today} />
+                          <Checkbox
+                            name="reminderConsent"
+                            label="Payment reminders"
+                            defaultChecked
+                          />
+                        </ActionForm>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            </details>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

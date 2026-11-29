@@ -74,11 +74,14 @@ function TodayHours({ source, now }: { source: Bulletin; now: Date }) {
 
   return (
     <div className="p-5 sm:px-6">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-semibold tracking-tight">Today</h2>
-        <span className="truncate text-sm text-muted tabular-nums">
-          {hours}
-        </span>
+      {/* Two openings make a long line: it wraps under the title rather
+          than widening the card past a narrow phone's edge. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+        <h2 className="card-title">
+          <NavIconSvg icon="clock" className="size-5" />
+          Today
+        </h2>
+        <span className="text-sm text-muted tabular-nums">{hours}</span>
       </div>
       <span
         role="img"
@@ -111,7 +114,11 @@ function TodayHours({ source, now }: { source: Bulletin; now: Date }) {
             className="absolute -translate-x-1/2"
             style={{ left: pct(hour * 60) }}
           >
-            {hour === 12 ? "12p" : hour < 12 ? `${hour}a` : `${hour - 12}p`}
+            {hour === 12
+              ? "12 pm"
+              : hour < 12
+                ? `${hour} am`
+                : `${hour - 12} pm`}
           </span>
         ))}
       </span>
@@ -127,7 +134,7 @@ function TodayHours({ source, now }: { source: Bulletin; now: Date }) {
 
 function NoticesHeading({ fresh = false }: { fresh?: boolean }) {
   return (
-    <h2 className="flex items-center gap-2 font-semibold tracking-tight">
+    <h2 className="card-title">
       <NavIconSvg icon="megaphone" className="size-5" />
       Notices
       {fresh && (
@@ -139,7 +146,7 @@ function NoticesHeading({ fresh = false }: { fresh?: boolean }) {
   );
 }
 
-/** "5:30 AM" from minutes after midnight. */
+/** "5:30 am" from minutes after midnight. */
 function clock(minutes: number): string {
   const hours = Math.floor(minutes / 60) % 24;
   return clockLabel(
@@ -177,7 +184,7 @@ function readSeen(): Seen | null {
  * is the newest notice once the list has been on screen for a moment; it's
  * stored on this phone only (localStorage), with its time, so a seen notice
  * that later expires doesn't make every older one look new. Pinned notices
- * come first, on black.
+ * come first, marked with a pin.
  */
 function NoticeList({ notices, now }: { notices: Announcement[]; now: Date }) {
   const listRef = useRef<HTMLElement>(null);
@@ -231,10 +238,7 @@ function NoticeList({ notices, now }: { notices: Announcement[]; now: Date }) {
       <NoticesHeading fresh={notices.some(isNew)} />
       <ul className="mt-3 space-y-2">
         {notices.map((notice) => (
-          <li
-            key={notice.id}
-            className={`rounded-tile p-4 ${notice.pinned ? "bg-ink text-white" : "bg-canvas"}`}
-          >
+          <li key={notice.id} className="rounded-tile bg-canvas p-4">
             <div className="flex items-start gap-2">
               {notice.pinned && (
                 <>
@@ -251,17 +255,13 @@ function NoticeList({ notices, now }: { notices: Announcement[]; now: Date }) {
                   />
                 )}
               </p>
-              <span
-                className={`shrink-0 text-xs tabular-nums ${notice.pinned ? "text-white/55" : "text-muted"}`}
-              >
+              <span className="shrink-0 text-xs text-muted tabular-nums">
                 {ago(notice.createdAt, now)}
               </span>
             </div>
             {/* Plain text: React escapes it, and line breaks are kept. */}
             {notice.body && (
-              <p
-                className={`mt-1 text-sm whitespace-pre-line ${notice.pinned ? "text-white/75" : "text-muted"}`}
-              >
+              <p className="mt-1 text-sm whitespace-pre-line text-muted">
                 {notice.body}
               </p>
             )}

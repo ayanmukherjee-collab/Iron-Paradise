@@ -10,7 +10,9 @@ import { Dial, Meter } from "@/components/ui/viz";
 
 /**
  * Today at the gym as one dark card: a ring of who's in out of everyone
- * current, and a bar per batch. Shared by Home and Attendance.
+ * current, and a bar per batch. Shared by Home and Attendance. With `href`
+ * the whole card is the link (and shows an arrow); without it, it's a plain
+ * card.
  */
 export function TodayCard({
   inToday,
@@ -28,68 +30,62 @@ export function TodayCard({
   evening: number;
   batches: Batches;
   openNow: Batch | null;
-  /** Makes the ring a link, e.g. to the attendance page. */
+  /** Makes the card a link, e.g. to the attendance page. */
   href?: string;
   className?: string;
 }) {
-  const dial = (
-    <Dial
-      value={inToday}
-      max={current}
-      size={128}
-      stroke={10}
-      tone="dark"
-      label={`${inToday} of ${current} members in today`}
-    >
-      <span className="flex flex-col items-center">
-        <span className="text-4xl font-semibold tracking-tight tabular-nums">
-          {inToday}
-        </span>
-        <span className="mt-1 text-xs text-white/55 tabular-nums">
-          / {current}
-        </span>
-      </span>
-    </Dial>
-  );
-
-  return (
-    <section
-      aria-label="Today"
-      className={`flex flex-col card-dark p-5 sm:p-6 ${className}`}
-    >
+  // Both bars are a share of everyone current, as the ring is.
+  const everyone = Math.max(current, 1);
+  const body = (
+    <>
       <div className="flex items-center justify-between gap-3">
-        <span className="flex items-center gap-2 text-sm font-medium">
-          <NavIconSvg icon="attendance" className="size-4" />
+        <h2 className="card-title">
+          <NavIconSvg icon="attendance" className="size-5" />
           Today
-        </span>
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-badge px-2 py-1 text-xs font-medium ${openNow ? "bg-white text-ink" : "bg-white/10 text-white/60"}`}
-        >
+        </h2>
+        <span className="flex items-center gap-2">
           <span
-            className={`size-1.5 rounded-full ${openNow ? "bg-ink motion-safe:animate-pulse" : "bg-white/40"}`}
-          />
-          {openNow ? batchLabels[openNow] : "Closed"}
+            className={`inline-flex items-center gap-1.5 rounded-badge px-2 py-1 text-xs font-medium ${openNow ? "bg-white text-ink" : "bg-white/10 text-white/60"}`}
+          >
+            <span
+              className={`size-1.5 rounded-full ${openNow ? "bg-ink motion-safe:animate-pulse" : "bg-white/40"}`}
+            />
+            {openNow ? batchLabels[openNow] : "Closed"}
+          </span>
+          {href && (
+            <NavIconSvg
+              icon="arrow"
+              className="size-4 text-white/50 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+            />
+          )}
         </span>
       </div>
 
       <div className="mt-5 flex flex-1 items-center gap-5 sm:gap-7">
-        {href ? (
-          <Link
-            href={href}
-            className="rounded-full transition-opacity hover:opacity-85"
-          >
-            {dial}
-          </Link>
-        ) : (
-          dial
-        )}
+        <Dial
+          value={inToday}
+          max={current}
+          size={128}
+          stroke={10}
+          tone="dark"
+          label={`${inToday} of ${current} members in today`}
+        >
+          <span className="flex flex-col items-center">
+            <span className="text-4xl font-semibold tracking-tight tabular-nums">
+              {inToday}
+            </span>
+            <span className="mt-1 text-xs text-white/55 tabular-nums">
+              of {current}
+            </span>
+          </span>
+        </Dial>
         <div className="min-w-0 flex-1 space-y-4">
           <BatchBar
             icon="sun"
             label={batchLabels.morning}
             hours={batchHours(batches, "morning")}
             value={morning}
-            max={Math.max(morning, evening, 1)}
+            max={everyone}
             open={openNow === "morning"}
           />
           <BatchBar
@@ -97,11 +93,25 @@ export function TodayCard({
             label={batchLabels.evening}
             hours={batchHours(batches, "evening")}
             value={evening}
-            max={Math.max(morning, evening, 1)}
+            max={everyone}
             open={openNow === "evening"}
           />
         </div>
       </div>
+    </>
+  );
+
+  const shell = `flex flex-col card-dark p-5 sm:p-6 ${className}`;
+  return href ? (
+    <Link
+      href={href}
+      className={`group ${shell} transition-colors hover:bg-graphite`}
+    >
+      {body}
+    </Link>
+  ) : (
+    <section aria-label="Today" className={shell}>
+      {body}
     </section>
   );
 }

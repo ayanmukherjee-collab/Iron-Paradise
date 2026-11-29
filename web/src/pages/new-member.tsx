@@ -12,7 +12,7 @@ export function NewMemberPage() {
   useTitle("Add member");
   const choices = useLoad(getPriceListChoices, [], "price-list-choices");
   return (
-    <section className="max-w-lg">
+    <section>
       <header className="page-header">
         <BackLink href="/app/members" label="Members" className="mb-1" />
         <h1 className="page-title">Add member</h1>
@@ -21,7 +21,7 @@ export function NewMemberPage() {
         action={addMember}
         submitLabel="Add member"
         pendingLabel="Adding…"
-        className="mt-2 space-y-5"
+        className="mt-4 max-w-lg space-y-4"
       >
         <Field label="Full name">
           <input

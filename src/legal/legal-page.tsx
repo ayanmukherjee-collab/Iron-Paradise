@@ -31,21 +31,30 @@ export function LegalPage({
       </header>
       <main className="mx-auto max-w-3xl px-4 py-12 md:px-8">
         <h1 className="display text-5xl md:text-6xl">{title}</h1>
-        <p className="mt-3 text-smoke">Last updated {updated}</p>
+        <p className="mt-3 text-ink/70">Last updated {updated}</p>
         <div className="mt-10 space-y-8 text-lg leading-relaxed [&_a]:font-semibold [&_a]:underline [&_a]:underline-offset-4 [&_h2]:font-display [&_h2]:text-3xl [&_h2]:tracking-wide [&_h2]:uppercase [&_li]:mt-2 [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-6">
           {children}
         </div>
         <nav
           aria-label="Legal"
-          className="mt-16 flex flex-wrap gap-x-6 gap-y-3 border-t border-ink/15 pt-6 text-smoke"
+          className="mt-16 flex flex-wrap gap-x-6 gap-y-3 border-t border-ink/15 pt-6 text-ink/70"
         >
-          <Link href="/" className="hover:text-ink">
+          <Link
+            href="/"
+            className="inline-flex min-h-11 items-center hover:text-ink"
+          >
             Home
           </Link>
-          <Link href="/privacy" className="hover:text-ink">
+          <Link
+            href="/privacy"
+            className="inline-flex min-h-11 items-center hover:text-ink"
+          >
             Privacy policy
           </Link>
-          <Link href="/terms" className="hover:text-ink">
+          <Link
+            href="/terms"
+            className="inline-flex min-h-11 items-center hover:text-ink"
+          >
             Terms of use
           </Link>
         </nav>
@@ -68,7 +77,10 @@ export function ContactLines({
     <ul>
       <li>At the front desk, in person.</li>
       <li>
-        By phone or WhatsApp: <a href={phoneHref}>{phoneDisplay}</a>
+        By phone or WhatsApp:{" "}
+        <a href={phoneHref} className="whitespace-nowrap">
+          {phoneDisplay}
+        </a>
       </li>
       <li>By post: {addressLines.join(", ")}</li>
     </ul>

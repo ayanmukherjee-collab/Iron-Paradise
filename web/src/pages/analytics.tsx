@@ -27,19 +27,24 @@ export function AnalyticsPage() {
           {(months) => <Figures months={months} />}
         </Loaded>
       </div>
-      <h2 className="mt-10 section-title">Log</h2>
-      <p className="text-sm text-muted">The last {logSize} changes</p>
-      <div className="mt-3">
-        <Loaded state={log}>
-          {(entries) => <SimpleLog entries={entries} />}
-        </Loaded>
+      <div className="max-w-3xl">
+        <h2 className="mt-10 px-1 section-title">Recent changes</h2>
+        <p className="mt-1 px-1 text-sm text-muted">
+          Who changed what, newest first
+        </p>
+        <div className="mt-3">
+          <Loaded state={log}>
+            {(entries) => <SimpleLog entries={entries} />}
+          </Loaded>
+        </div>
       </div>
     </section>
   );
 }
 
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
-const money = (paise: number) => formatPaise(paise);
+// Whole rupees: paise in yearly totals are noise (display only).
+const money = (paise: number) => formatPaise(Math.round(paise / 100) * 100);
 
 function Figures({ months }: { months: MonthFigures[] }) {
   if (months.length === 0) return null;
@@ -50,7 +55,6 @@ function Figures({ months }: { months: MonthFigures[] }) {
   const joined = sum(months.map((m) => m.joined));
   const collected = sum(months.map((m) => m.collectedPaise));
   const payments = sum(months.map((m) => m.payments));
-  const checkIns = sum(months.map((m) => m.checkIns));
   const corrections = sum(months.map((m) => m.corrections));
   // Average over the months that have any money, so a gym that started
   // using the app recently isn't shown a smaller figure than it earns.
@@ -61,15 +65,16 @@ function Figures({ months }: { months: MonthFigures[] }) {
   return (
     <>
       <p className="text-sm text-muted">
-        Last 12 months, {since} to now. This month is still running.
+        Last 12 months, {since} to now. This month is still running. Tap a month
+        to see it.
       </p>
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
+      <div className="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-3">
         <StatCard
           icon="rupee"
           label="Dues collected"
           figure={money(collected)}
           lit
-          className="col-span-2 lg:col-span-1"
+          className="col-span-2 lg:col-span-1 lg:row-span-2"
         />
         <StatCard
           icon="members"
@@ -87,21 +92,17 @@ function Figures({ months }: { months: MonthFigures[] }) {
           figure={money(perMonth)}
         />
         <StatCard
-          icon="attendance"
-          label="Check-ins"
-          figure={checkIns.toLocaleString("en-IN")}
-        />
-        <StatCard
           icon="refresh"
-          label="Payments fixed"
+          label="Payments fixed · voided or corrected"
           figure={corrections.toLocaleString("en-IN")}
         />
       </div>
 
-      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <MonthBars
           className="lg:col-span-2"
           title="Dues collected"
+          icon="rupee"
           months={labels}
           format={money}
           series={[
@@ -122,8 +123,8 @@ function Figures({ months }: { months: MonthFigures[] }) {
             {
               key: "other",
               label: "Other",
-              fill: "fill-mist",
-              dot: "bg-mist",
+              fill: "fill-ink/30",
+              dot: "bg-ink/30",
               values: months.map((m) => m.otherPaise),
             },
           ]}
@@ -135,6 +136,7 @@ function Figures({ months }: { months: MonthFigures[] }) {
         />
         <MonthLine
           title="Members"
+          icon="members"
           months={labels}
           values={months.map((m) => m.members)}
           extra={(i) =>
@@ -147,6 +149,7 @@ function Figures({ months }: { months: MonthFigures[] }) {
         />
         <MonthBars
           title="New admissions"
+          icon="plus"
           months={labels}
           series={[
             {
@@ -159,7 +162,9 @@ function Figures({ months }: { months: MonthFigures[] }) {
           ]}
         />
         <MonthBars
+          className="lg:col-span-2"
           title="Check-ins"
+          icon="attendance"
           months={labels}
           series={[
             {
@@ -174,22 +179,6 @@ function Figures({ months }: { months: MonthFigures[] }) {
             <span className="text-xs text-muted">
               {months[i].membersVisited} members came
             </span>
-          )}
-        />
-        <MonthBars
-          title="Payments fixed"
-          months={labels}
-          series={[
-            {
-              key: "corrections",
-              label: "Voided or corrected",
-              fill: "fill-ink",
-              dot: "bg-ink",
-              values: months.map((m) => m.corrections),
-            },
-          ]}
-          extra={() => (
-            <span className="text-xs text-muted">voided or corrected</span>
           )}
         />
       </div>

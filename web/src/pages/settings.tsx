@@ -1,5 +1,4 @@
 // Mirrors src/app/app/settings/page.tsx.
-import { IconAction } from "@/bulletin/components/icon-action";
 import {
   dayLabel,
   rangeLabel,
@@ -13,11 +12,9 @@ import {
   type DayKey,
   type TimeRange,
 } from "@/bulletin/types";
-import { NavIconSvg } from "@/components/nav/nav-icons";
-import { useState } from "react";
 import { ActionForm } from "@/components/ui/action-form";
-import { Dialog } from "@/components/ui/dialog";
-import { Checkbox, Field, inputClass } from "@/components/ui/field";
+import { Checkbox, Field, inputBase, inputClass } from "@/components/ui/field";
+import { AddRow, Row } from "@/components/ui/setting-row";
 import { formatDate, todayAtGym } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
 import { PushToggle } from "@/notifications/components/push-toggle";
@@ -48,10 +45,9 @@ import { Loaded, useLoad, useTitle } from "../data/use-load";
 import { env } from "../lib/env";
 import {
   PriceListsSection,
-  UpiSection,
+  UpiRow,
   type PriceListsData,
 } from "./settings-prices";
-import { AddRow, Row } from "./settings-rows";
 
 type SettingsData = {
   plans: Plan[];
@@ -105,6 +101,10 @@ export function SettingsPage() {
   return <Loaded state={state}>{(data) => <SettingsView {...data} />}</Loaded>;
 }
 
+/**
+ * One column of sections, each a title, at most one short line, and one
+ * list. Every row opens its own form; only one is open at a time.
+ */
 function SettingsView({
   plans,
   quietDays,
@@ -115,6 +115,7 @@ function SettingsView({
   const today = todayAtGym();
   const viewer = useViewer();
   const isOwner = viewerCan(viewer, "plans.edit");
+  const canCrowd = viewerCan(viewer, "checkin.settings");
 
   return (
     <div className="space-y-6">
@@ -122,157 +123,168 @@ function SettingsView({
         <h1 className="page-title">Settings</h1>
       </header>
 
-      {env.vapidPublicKey && (
-        <section>
-          <h2 className="px-1 section-title">Notifications</h2>
-          <p className="mt-1 px-1 text-sm text-muted">
-            On this phone. Each phone is turned on separately.
+      <div className="max-w-3xl space-y-6">
+        {!env.vapidPublicKey && !hours && (
+          <p className="rounded-card bg-white p-6 text-center text-muted shadow-card">
+            Nothing to change here
           </p>
-          <div className="mt-3 flex items-center gap-3 card p-4 sm:px-6">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-canvas">
-              <NavIconSvg icon="reminders" className="size-5" />
-            </span>
-            <PushToggle vapidPublicKey={env.vapidPublicKey} compact />
-          </div>
-        </section>
-      )}
+        )}
 
-      {hours && <ClosuresSection closures={hours.closures} today={today} />}
-
-      {isOwner && hours && (
-        <>
+        {env.vapidPublicKey && (
           <section>
-            <h2 className="px-1 section-title">Plans</h2>
+            <h2 className="px-1 section-title">Notifications</h2>
             <p className="mt-1 px-1 text-sm text-muted">
-              How long a payment can be for. Recording a payment needs one, plus
-              the amount received.
-            </p>
-
-            <ul className="mt-3 list-card">
-              {plans.map((plan) => (
-                <li key={plan.id} className="list-row">
-                  <Row
-                    title={plan.name}
-                    detail={`${plan.durationMonths} ${plan.durationMonths === 1 ? "month" : "months"}`}
-                    badge={plan.isActive ? undefined : "Not offered"}
-                  >
-                    <ActionForm
-                      action={savePlan}
-                      submitLabel="Save plan"
-                      success="Saved."
-                      className="space-y-4"
-                    >
-                      <input type="hidden" name="planId" value={plan.id} />
-                      <PlanFields
-                        name={plan.name}
-                        months={plan.durationMonths}
-                      />
-                      <Checkbox
-                        name="isActive"
-                        label="Offered"
-                        defaultChecked={plan.isActive}
-                      />
-                    </ActionForm>
-                  </Row>
-                </li>
-              ))}
-              <AddRow label="New plan">
-                <ActionForm
-                  action={savePlan}
-                  submitLabel="Create plan"
-                  success="Plan added."
-                  className="space-y-4"
-                >
-                  <input type="hidden" name="planId" value="" />
-                  <PlanFields name="" months={1} />
-                </ActionForm>
-              </AddRow>
-            </ul>
-          </section>
-
-          {prices && (
-            <>
-              <UpiSection upiId={prices.upiId} upiName={prices.upiName} />
-              <PriceListsSection data={prices} plans={plans} />
-            </>
-          )}
-
-          <section>
-            <h2 className="px-1 section-title">Opening hours</h2>
-            <p className="mt-1 px-1 text-sm text-muted">
-              Check-ins are refused outside these.
+              Each phone is turned on separately.
             </p>
             <ul className="mt-3 list-card">
-              {WEEK.map((day) => (
-                <li key={day} className="list-row">
-                  <Row
-                    title={DAY_NAMES[day]}
-                    detail={daySummary(hours.weekly[day])}
-                  >
-                    <DayHoursForm
-                      day={day}
-                      batches={splitBatches(hours.weekly[day])}
-                    />
-                  </Row>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section>
-            <h2 className="px-1 section-title">Gym rules</h2>
-            <ul className="mt-3 list-card">
-              <li className="list-row">
-                <Row
-                  title="Gone quiet"
-                  detail={`After ${quietDays} days with no visit or payment`}
-                >
-                  <ActionForm
-                    action={saveGoneQuietDays}
-                    submitLabel="Save"
-                    success="Saved."
-                    className="max-w-xs"
-                  >
-                    <Field label="Days">
-                      <input
-                        name="days"
-                        type="number"
-                        min={7}
-                        max={180}
-                        required
-                        defaultValue={quietDays}
-                        className={inputClass}
-                      />
-                    </Field>
-                  </ActionForm>
-                </Row>
+              <li className="flex min-h-16 items-center list-row py-3">
+                <PushToggle
+                  vapidPublicKey={env.vapidPublicKey}
+                  compact
+                  label="On this phone"
+                />
               </li>
             </ul>
           </section>
-        </>
-      )}
+        )}
 
-      {hours && viewerCan(viewer, "checkin.settings") && (
-        <section>
-          <h2 className="px-1 section-title">Members&apos; app</h2>
-          <ul className="mt-3 list-card">
-            <li className="list-row">
-              <Row title="Crowd meter" detail={crowdSummary(hours.crowd)}>
-                <CrowdForm crowd={hours.crowd} />
-              </Row>
-            </li>
-          </ul>
-        </section>
-      )}
+        {hours && <ClosuresSection closures={hours.closures} today={today} />}
 
-      {history && <HistorySection history={history} today={today} />}
+        {isOwner && hours && (
+          <>
+            <section>
+              <h2 className="px-1 section-title">Opening hours</h2>
+              <p className="mt-1 px-1 text-sm text-muted">
+                Check-ins are refused outside these.
+              </p>
+              <ul className="mt-3 list-card">
+                {WEEK.map((day) => (
+                  <li key={day} className="list-row">
+                    <Row
+                      title={DAY_NAMES[day]}
+                      detail={daySummary(hours.weekly[day])}
+                    >
+                      <DayHoursForm
+                        day={day}
+                        batches={splitBatches(hours.weekly[day])}
+                      />
+                    </Row>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section>
+              <h2 className="px-1 section-title">Plans</h2>
+              <p className="mt-1 px-1 text-sm text-muted">
+                How many months one payment can cover.
+              </p>
+              <ul className="mt-3 list-card">
+                {plans.map((plan) => (
+                  <li key={plan.id} className="list-row">
+                    <Row
+                      title={plan.name}
+                      detail={`${plan.durationMonths} ${plan.durationMonths === 1 ? "month" : "months"}`}
+                      badge={plan.isActive ? undefined : "Not offered"}
+                    >
+                      <ActionForm
+                        action={savePlan}
+                        submitLabel="Save"
+                        success="Saved."
+                        className="max-w-lg space-y-4"
+                      >
+                        <input type="hidden" name="planId" value={plan.id} />
+                        <PlanFields
+                          name={plan.name}
+                          months={plan.durationMonths}
+                        />
+                        <Checkbox
+                          name="isActive"
+                          label="Offered"
+                          defaultChecked={plan.isActive}
+                        />
+                      </ActionForm>
+                    </Row>
+                  </li>
+                ))}
+                <AddRow label="Add a plan">
+                  <ActionForm
+                    action={savePlan}
+                    submitLabel="Add plan"
+                    pendingLabel="Adding…"
+                    success="Plan added."
+                    className="max-w-lg space-y-4"
+                  >
+                    <input type="hidden" name="planId" value="" />
+                    <PlanFields name="" months={1} />
+                  </ActionForm>
+                </AddRow>
+              </ul>
+            </section>
+
+            {prices && <PriceListsSection data={prices} plans={plans} />}
+          </>
+        )}
+
+        {/* Each row keeps its own check: the owner's setup, and the crowd
+            meter for whoever may change check-in settings. */}
+        {hours && (isOwner || canCrowd) && (
+          <section>
+            <h2 className="px-1 section-title">Members</h2>
+            <p className="mt-1 px-1 text-sm text-muted">
+              What members see, and when one goes quiet.
+            </p>
+            <ul className="mt-3 list-card">
+              {isOwner && prices && (
+                <UpiRow upiId={prices.upiId} upiName={prices.upiName} />
+              )}
+              {canCrowd && (
+                <li className="list-row">
+                  <Row title="Crowd meter" detail={crowdSummary(hours.crowd)}>
+                    <CrowdForm crowd={hours.crowd} />
+                  </Row>
+                </li>
+              )}
+              {isOwner && (
+                <li className="list-row">
+                  <Row
+                    title="Gone quiet"
+                    detail={`After ${quietDays} days with no visit or payment`}
+                  >
+                    <ActionForm
+                      action={saveGoneQuietDays}
+                      submitLabel="Save"
+                      success="Saved."
+                      className="max-w-lg space-y-4"
+                    >
+                      <Field label="Days with no visit or payment">
+                        <input
+                          name="days"
+                          type="number"
+                          min={7}
+                          max={180}
+                          required
+                          defaultValue={quietDays}
+                          className={inputClass}
+                        />
+                      </Field>
+                    </ActionForm>
+                  </Row>
+                </li>
+              )}
+            </ul>
+          </section>
+        )}
+
+        {history && <HistorySection history={history} today={today} />}
+      </div>
     </div>
   );
 }
 
 /**
- * Closures in one list: today's and later ones, each with a remove button,
- * and a Close gym row that opens the form in a dialog.
+ * Closures in one list: today's and later ones, each opening to its remove
+ * button, and a Close gym row that opens the form for a new one.
  */
 function ClosuresSection({
   closures,
@@ -281,37 +293,23 @@ function ClosuresSection({
   closures: ClosureRow[];
   today: string;
 }) {
-  const [open, setOpen] = useState(false);
   return (
     <section>
       <h2 className="px-1 section-title">Closures</h2>
+      <p className="mt-1 px-1 text-sm text-muted">
+        Days the gym shuts. Members see them in their app.
+      </p>
       <ul className="mt-3 list-card">
         {closures
           .filter((closure) => closure.date >= today)
           .map((closure) => (
             <ClosureItem key={closure.id} closure={closure} today={today} />
           ))}
-        <li className="list-row">
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="-mx-5 flex min-h-14 w-[calc(100%+2.5rem)] items-center gap-3 px-5 text-left font-medium transition-colors hover:bg-canvas/50 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6"
-          >
-            <span className="flex size-7 items-center justify-center rounded-full bg-ink text-white">
-              <NavIconSvg icon="power" className="size-4" />
-            </span>
-            Close gym
-          </button>
-        </li>
-      </ul>
-      <Dialog open={open} onClose={() => setOpen(false)} title="Close gym">
-        {/* Mounted only while open, so it starts fresh each time. */}
-        {open && (
+        <AddRow label="Close gym" icon="power">
           <ActionForm
             action={saveClosure}
             submitLabel="Close gym"
-            onSaved={() => setOpen(false)}
-            className="space-y-4"
+            className="max-w-lg space-y-4"
           >
             <Field label="Day">
               <input
@@ -347,8 +345,8 @@ function ClosuresSection({
               <input name="reason" maxLength={80} className={inputClass} />
             </Field>
           </ActionForm>
-        )}
-      </Dialog>
+        </AddRow>
+      </ul>
     </section>
   );
 }
@@ -369,16 +367,15 @@ function HistorySection({
     <section>
       <h2 className="px-1 section-title">History</h2>
       <p className="mt-1 px-1 text-sm text-muted">
-        The last 12 to 24 months stay in full. Older records become yearly
-        totals.
+        Older records become yearly totals every 1 April.
       </p>
       <ul className="mt-3 list-card">
         <li className="list-row">
           <Row title="Yearly clean-up" detail={`Next ${formatDate(next.on)}`}>
             <p className="text-sm">
-              Every 1 April, everything before the previous 1 April is added up
-              into totals and then deleted, so the app stays quick as the years
-              pile up. Balances and due dates don&apos;t change.
+              Every 1 April, records before the previous 1 April are added into
+              yearly totals, then removed. Balances and due dates don&apos;t
+              change.
             </p>
             <p className="mt-3 text-sm text-muted">
               On {formatDate(next.on)}: records before {formatDate(next.cutoff)}
@@ -386,25 +383,19 @@ function HistorySection({
               {history.closedBefore
                 ? `Already cleared: everything before ${formatDate(history.closedBefore)}.`
                 : "Nothing cleared yet."}{" "}
-              The full detail is saved first as CSV files in Supabase, under
-              Storage → archives.
+              A full copy is saved first as CSV files (Supabase → Storage →
+              archives).
             </p>
           </Row>
         </li>
         {history.years.map((year) => (
-          <li
-            key={year.label}
-            className="flex min-h-16 items-center gap-3 list-row py-3"
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium">{year.label}</span>
-              <span className="block truncate text-sm text-muted">
-                {year.checkIns.toLocaleString("en-IN")} check-ins ·{" "}
-                {year.joined} joined · {year.payments} payments
-              </span>
-            </span>
-            <span className="shrink-0 font-semibold tabular-nums">
-              {formatPaise(year.collectedPaise)}
+          <li key={year.label} className="min-h-16 list-row py-3">
+            <span className="block font-medium">{year.label}</span>
+            <span className="line-clamp-2 block text-sm text-muted">
+              {formatPaise(year.collectedPaise)} collected ·{" "}
+              {year.payments.toLocaleString("en-IN")} payments ·{" "}
+              {year.joined.toLocaleString("en-IN")} joined ·{" "}
+              {year.checkIns.toLocaleString("en-IN")} check-ins
             </span>
           </li>
         ))}
@@ -465,7 +456,8 @@ function daySummary(openings: TimeRange[]): string {
 }
 
 function crowdSummary(crowd: CrowdSettings): string {
-  return `${crowd.comfortableCapacity} people · ×${crowd.calibrationMultiplier} · ${crowd.fullMinutes}–${crowd.goneMinutes} min`;
+  const comfortable = crowd.comfortableCapacity;
+  return `Comfortable crowd ${comfortable} · busy over ${Math.round(comfortable * 0.7)}`;
 }
 
 /** Members see only the level and the bar, never a number. */
@@ -477,8 +469,9 @@ function CrowdForm({ crowd }: { crowd: CrowdSettings }) {
     min: number,
     max: number,
     step = 1,
+    hint?: string,
   ) => (
-    <Field label={label}>
+    <Field label={label} hint={hint}>
       <input
         name={name}
         type="number"
@@ -496,65 +489,91 @@ function CrowdForm({ crowd }: { crowd: CrowdSettings }) {
       action={saveCrowdSettings}
       submitLabel="Save"
       success="Saved."
-      className="space-y-5"
+      className="max-w-lg space-y-4"
     >
       <CrowdZones
         share={0}
         capacity={crowd.comfortableCapacity}
         label={`Quiet under ${Math.round(crowd.comfortableCapacity * 0.3)} people, busy over ${Math.round(crowd.comfortableCapacity * 0.7)}`}
       />
-      <div className="grid grid-cols-2 gap-3">
-        {number("capacity", "Capacity", crowd.comfortableCapacity, 1, 1000)}
+      <div className="grid grid-cols-2 items-start gap-3">
+        {number(
+          "capacity",
+          "Comfortable crowd",
+          crowd.comfortableCapacity,
+          1,
+          1000,
+        )}
         {number(
           "multiplier",
-          "Multiplier",
+          "Missed scans (×)",
           crowd.calibrationMultiplier,
           0.5,
           5,
           0.05,
+          "Above 1 if some don't scan in.",
         )}
       </div>
-      <FadeCurve full={crowd.fullMinutes} gone={crowd.goneMinutes} />
-      <div className="grid grid-cols-2 gap-3">
-        {number("fullMinutes", "Full (min)", crowd.fullMinutes, 5, 235)}
-        {number("goneMinutes", "Gone (min)", crowd.goneMinutes, 10, 240)}
+      <FadeCurve
+        full={crowd.fullMinutes}
+        gone={crowd.goneMinutes}
+        className="max-w-xs"
+      />
+      {/* Bottom-aligned: on a narrow phone one label may wrap. */}
+      <div className="grid grid-cols-2 items-end gap-3">
+        {number(
+          "fullMinutes",
+          "Counts fully for (min)",
+          crowd.fullMinutes,
+          5,
+          235,
+        )}
+        {number(
+          "goneMinutes",
+          "Stops counting at (min)",
+          crowd.goneMinutes,
+          10,
+          240,
+        )}
       </div>
     </ActionForm>
   );
 }
 
-/** One weekday's morning and evening batch, each of which can be off. */
+/**
+ * One weekday's morning and evening batch, each of which can be off. A
+ * batch that's off shows its times dimmed.
+ */
 function DayHoursForm({ day, batches }: { day: DayKey; batches: Batches }) {
   const batch = (
     key: "morning" | "evening",
-    label: string,
+    name: string,
     fallback: TimeRange,
   ) => {
     const range = batches[key] ?? fallback;
     return (
-      <fieldset className="space-y-2">
+      <fieldset className="group/batch space-y-2">
         <Checkbox
           name={`${key}On`}
-          label={label}
+          label={`${name} batch`}
           defaultChecked={batches[key] !== null}
         />
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Opens">
-            <input
-              name={`${key}Open`}
-              type="time"
-              defaultValue={range.open}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Closes">
-            <input
-              name={`${key}Close`}
-              type="time"
-              defaultValue={range.close}
-              className={inputClass}
-            />
-          </Field>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 opacity-40 transition-opacity group-has-checked/batch:opacity-100">
+          <input
+            name={`${key}Open`}
+            type="time"
+            aria-label={`${name} opens`}
+            defaultValue={range.open}
+            className={`${inputBase} min-w-0 px-3!`}
+          />
+          <span className="text-sm text-muted">to</span>
+          <input
+            name={`${key}Close`}
+            type="time"
+            aria-label={`${name} closes`}
+            defaultValue={range.close}
+            className={`${inputBase} min-w-0 px-3!`}
+          />
         </div>
       </fieldset>
     );
@@ -562,16 +581,17 @@ function DayHoursForm({ day, batches }: { day: DayKey; batches: Batches }) {
   return (
     <ActionForm
       action={saveDayHours}
-      submitLabel="Save hours"
-      className="space-y-5"
+      submitLabel="Save"
+      className="max-w-lg space-y-4"
     >
       <input type="hidden" name="day" value={day} />
-      {batch("morning", "Morning batch", { open: "05:00", close: "10:00" })}
-      {batch("evening", "Evening batch", { open: "16:00", close: "22:00" })}
+      {batch("morning", "Morning", { open: "05:00", close: "10:00" })}
+      {batch("evening", "Evening", { open: "16:00", close: "22:00" })}
     </ActionForm>
   );
 }
 
+/** An upcoming closure: opens to the button that reopens the gym that day. */
 function ClosureItem({
   closure,
   today,
@@ -580,26 +600,25 @@ function ClosureItem({
   today: string;
 }) {
   const what = closure.hours
-    ? `Open ${closure.hours.map(rangeLabel).join(" · ")}`
+    ? `Open only ${closure.hours.map(rangeLabel).join(" · ")}`
     : "Closed all day";
   return (
-    <li className="flex min-h-16 items-center gap-3 list-row py-3">
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium">
-          {closure.date === today ? "Today" : dayLabel(closure.date)}
-        </span>
-        <span className="block text-sm text-muted">
-          {[what, closure.reason].filter(Boolean).join(" · ")}
-        </span>
-      </span>
-      <IconAction
-        action={deleteClosure}
-        fields={{ closureId: closure.id }}
-        icon="trash"
-        label={closure.date === today ? "Reopen today" : "Remove this closure"}
-        confirm
-        className="-mr-2 flex size-10 shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-ink hover:text-white"
-      />
+    <li className="list-row">
+      <Row
+        title={closure.date === today ? "Today" : dayLabel(closure.date)}
+        detail={[what, closure.reason].filter(Boolean).join(" · ")}
+      >
+        <ActionForm
+          action={deleteClosure}
+          variant="outline-dark"
+          submitLabel={
+            closure.date === today ? "Reopen today" : "Remove this closure"
+          }
+          className="[&>div]:mt-0"
+        >
+          <input type="hidden" name="closureId" value={closure.id} />
+        </ActionForm>
+      </Row>
     </li>
   );
 }

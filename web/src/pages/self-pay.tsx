@@ -63,7 +63,7 @@ export function SelfPayCard({
 
   if (claim?.status === "pending") {
     return (
-      <section className="card p-4 sm:px-6">
+      <section className="card p-5 sm:p-6">
         <p className="flex items-center gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-canvas">
             <NavIconSvg icon="clock" className="size-5" />
@@ -102,7 +102,7 @@ export function SelfPayCard({
   const options = payOptions(owedMonths, prices);
 
   return (
-    <section className="card p-4 sm:px-6">
+    <section className="card p-5 sm:p-6">
       {claim?.status === "rejected" && (
         <div className="mb-4 callout text-sm">
           <p>
@@ -121,7 +121,7 @@ export function SelfPayCard({
         </div>
       )}
       <p className="flex items-center gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-ink text-white">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-canvas">
           <NavIconSvg icon="rupee" className="size-5" />
         </span>
         <span>
@@ -147,12 +147,13 @@ export function SelfPayCard({
                 <span className="block truncate font-semibold">
                   {option.label}
                 </span>
-                <span
-                  className={`block text-xs ${option.clearsDues && option.months === owedMonths ? "text-white/70" : "text-muted"}`}
-                >
-                  {monthsText(option.months)}
-                  {option.parts.length > 1 && ` · ${partsText(option.parts)}`}
-                </span>
+                {optionDetail(option) && (
+                  <span
+                    className={`block text-xs ${option.clearsDues && option.months === owedMonths ? "text-white/70" : "text-muted"}`}
+                  >
+                    {optionDetail(option)}
+                  </span>
+                )}
               </span>
               <span className="shrink-0 font-semibold tabular-nums">
                 {formatPaise(option.pricePaise)}
@@ -204,7 +205,9 @@ function PaySheet({
           {formatPaise(option.pricePaise)}
         </p>
         <p className="text-sm text-muted">
-          {option.label} · {monthsText(option.months)}
+          {option.label}
+          {option.label !== monthsText(option.months) &&
+            ` · ${monthsText(option.months)}`}
           {option.parts.length > 1 && ` (${partsText(option.parts)})`}
         </p>
       </div>
@@ -258,16 +261,34 @@ function PaySheet({
 
 function DeskCard({ title, detail }: { title: string; detail: string }) {
   return (
-    <p className="flex items-center gap-3 card-dark p-4 sm:px-6">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-white/10">
+    <p className="flex items-center gap-3 card p-5 sm:p-6">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-canvas">
         <NavIconSvg icon="rupee" className="size-5" />
       </span>
       <span>
         <span className="block text-lg font-semibold tabular-nums">
           {title}
         </span>
-        <span className="block text-sm text-white/65">{detail}</span>
+        <span className="block text-sm text-muted">{detail}</span>
       </span>
     </p>
   );
+}
+
+/**
+ * The small line under a pay choice, only when it adds something: the
+ * months in all for "Clear dues" or "Dues + 3 months", or roughly what a
+ * month comes to on a longer plan, so plans can be compared.
+ */
+function optionDetail(option: PayOption): string | null {
+  if (option.label !== monthsText(option.months)) {
+    return option.months > 1
+      ? `${monthsText(option.months)} in all`
+      : monthsText(option.months);
+  }
+  if (option.months > 1) {
+    const perMonth = Math.round(option.pricePaise / option.months / 100) * 100;
+    return `≈ ${formatPaise(perMonth)} a month`;
+  }
+  return null;
 }

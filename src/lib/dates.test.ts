@@ -7,6 +7,8 @@ import {
   addDays,
   addMonthsClamped,
   daysBetween,
+  formatDate,
+  formatShortDate,
   isIsoDate,
   monthsAfter,
 } from "@/lib/dates";
@@ -194,5 +196,17 @@ describe("the fast date path matches the original Date-based helpers", () => {
         outcome(() => original.addMonthsClamped(date, n)),
       );
     }
+  });
+});
+
+describe("display dates", () => {
+  it("writes September as Sep, like every other month", () => {
+    expect(formatDate("2026-09-09")).toBe("9 Sep 2026");
+    expect(formatShortDate("2026-09-29", "2026-11-29")).toBe("29 Sep");
+  });
+
+  it("gives other years in full, never a two-digit year", () => {
+    expect(formatShortDate("2027-03-02", "2026-11-29")).toBe("2 Mar 2027");
+    expect(formatShortDate("2026-03-02", "2026-11-29")).toBe("2 Mar");
   });
 });

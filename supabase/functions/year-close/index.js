@@ -40,6 +40,9 @@ var displayDate = new Intl.DateTimeFormat("en-IN", {
   year: "numeric",
   timeZone: "UTC"
 });
+function sep(text4) {
+  return text4.replace("Sept", "Sep");
+}
 var displayDayMonth = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
   month: "short",
@@ -53,7 +56,7 @@ var displayDateTime = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata"
 });
 function formatDateTime(moment) {
-  return displayDateTime.format(moment);
+  return sep(displayDateTime.format(moment));
 }
 var displayTime = new Intl.DateTimeFormat("en-IN", {
   hour: "numeric",

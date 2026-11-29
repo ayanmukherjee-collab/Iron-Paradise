@@ -36,8 +36,11 @@ export function ActionForm<T>({
   /** Shows only this icon on the button; submitLabel becomes its name. */
   icon?: NavIcon;
   className?: string;
-  /** Runs after a successful save, e.g. to close the dialog it sits in. */
-  onSaved?: () => void;
+  /**
+   * Runs after a successful save with what the action returned, e.g. to
+   * close the dialog it sits in, or to keep its message on screen.
+   */
+  onSaved?: (data: T) => void;
   children?: ReactNode;
 }) {
   const afterSave = useAfterSave();
@@ -46,7 +49,7 @@ export function ActionForm<T>({
       const result = await action(form);
       if (result.ok) {
         afterSave(result.data);
-        onSaved?.();
+        onSaved?.(result.data);
       }
       return result;
     },
@@ -99,7 +102,8 @@ export function ActionForm<T>({
   );
 }
 
-function messageOf(data: unknown): string | null {
+/** The `message` an action returned, if any. */
+export function messageOf(data: unknown): string | null {
   return data &&
     typeof data === "object" &&
     "message" in data &&
