@@ -7099,8 +7099,11 @@ var displayDate = new Intl.DateTimeFormat("en-IN", {
   year: "numeric",
   timeZone: "UTC"
 });
+function sep(text4) {
+  return text4.replace("Sept", "Sep");
+}
 function formatDate(date2) {
-  return displayDate.format(new Date(toEpochDay(date2) * dayMs));
+  return sep(displayDate.format(new Date(toEpochDay(date2) * dayMs)));
 }
 var displayDayMonth = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
